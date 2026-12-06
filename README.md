@@ -5,6 +5,7 @@ proves it. All AI runs through **CAIMEX**. There are two modes:
 
 | | **Ask mode** | **Agent mode** |
 |---|---|---|
+| Label in the UI | **Ask · fast check** | **Agent · deep check** |
 | What it is | Fixed pipeline: retrieve → one LLM call → guards | DeepSeek runs its own research with tools |
 | Talks to you? | No | Yes: it asks when a fact looks misremembered (e.g. an old pre-amendment value) or ambiguous |
 | Speed / cost per answer | ~8–15 s · ~$0.002 | ~20–35 s · ~$0.005 |
@@ -16,6 +17,12 @@ Both modes share the same index, the same deterministic **guards**, the same res
 ---
 
 ## Quick start
+
+**Windows:** double-click `run.bat`. **macOS/Linux:** `./run.sh`. Both ask for your CAIMEX key once, save it to the
+git-ignored `.env`, and open the app. More detail, including how the agent's live events work, is in
+[`AGENTS.md`](AGENTS.md).
+
+Manual:
 
 ```bash
 pip install -r requirements.txt
@@ -103,7 +110,9 @@ choice is remembered).
 * **Check**: switch between **Ask** and **Agent**, paste text, press Ctrl+Enter.
   * Summary: number of claims, TRUE, FALSE, end-to-end time, CAIMEX cost.
   * The answer with each claim marked: underlined = TRUE, hatched and struck through = FALSE. Click to jump to its card.
-  * Agent transcript (Agent mode): each `search_policies`, `get_clause`, `check_claim_rules` call with its result
+  * Deep-check chain of thought (Agent mode): a **phase stepper** (Plan → Research → Rule check → Ask you → Decide →
+    Guards), a **claim board** showing each claim move through search → read → rules → asked → verdict, and a
+    numbered **thought & action log** (hide the thoughts with a toggle). The log shows each `search_policies`, `get_clause`, `check_claim_rules` call with its result
     and timing, the model's reasoning (click to expand), and **question cards** you answer with a button or by typing.
   * Pipeline timeline: click a step to see the exact prompt, the reasoning and the raw JSON.
   * One card per claim: verdict, **Clause x.y (as amended by Ax) ↗**, error type, evidence with the old→new change,

@@ -33,8 +33,8 @@
       <div class="row between">
         <div class="row gap">
           <div class="seg" id="mode">
-            <button data-mode="ask" class="on" title="Fixed pipeline: retrieve → one LLM call → guards. Fastest.">Ask</button>
-            <button data-mode="agent" title="DeepSeek drives its own research with tools and may ask you questions.">Agent</button>
+            <button data-mode="ask" class="on" title="Fixed pipeline: retrieve → one LLM call → guards. Fastest.">Ask <span class="seg-sub">fast check</span></button>
+            <button data-mode="agent" title="DeepSeek drives its own research with tools and may ask you questions.">Agent <span class="seg-sub">deep check</span></button>
           </div>
           <label class="eyebrow" for="answer">Paste an AI-written answer or a single sentence</label>
         </div>
@@ -48,13 +48,18 @@
       <textarea id="answer" rows="6" placeholder="e.g. Registration is only confirmed once 50% of the semester's tuition has been paid. Payment plans allow at most three instalments (Section 2.5)."></textarea>
       <div class="row between">
         <div class="chips" id="chips"></div>
-        <button id="run" class="primary">Check claims <kbd>Ctrl ↵</kbd></button>
+        <button id="run" class="primary">Fast check <kbd>Ctrl ↵</kbd></button>
       </div>
     </div>
 
     <div id="agent-panel" class="agent-panel hidden">
-      <div class="row between"><h3>Agent transcript <span class="muted" id="agent-status"></span></h3><span class="mono small muted" id="agent-clock"></span></div>
-      <div id="agent-log"></div>
+      <div class="row between"><h3>Deep check · agent chain of thought <span class="muted" id="agent-status"></span></h3><span class="mono small muted" id="agent-clock"></span></div>
+      <div class="phases" id="phases"></div>
+      <div class="cot-grid">
+        <div><div class="eyebrow" style="margin-bottom:8px">Claim board</div><div id="board"></div></div>
+        <div><div class="row between" style="margin-bottom:8px"><span class="eyebrow">Thought &amp; action log</span>
+          <label class="toggle"><input type="checkbox" id="show-thoughts" checked> show thoughts</label></div><div id="agent-log"></div></div>
+      </div>
     </div>
 
     <div id="result" class="hidden">
@@ -106,7 +111,7 @@
       <div class="row between">
         <div><h3>Practice set evaluation</h3><div class="muted small">20 answers · 85 labelled claims. Uses the provided claim splits and the selected model.</div></div>
         <div class="row gap">
-          <div class="seg" id="eval-mode"><button data-mode="ask" class="on">Ask</button><button data-mode="agent">Agent</button></div>
+          <div class="seg" id="eval-mode"><button data-mode="ask" class="on">Ask · fast</button><button data-mode="agent">Agent · deep</button></div>
           <button id="eval-run" class="primary">Run evaluation</button>
         </div>
       </div>

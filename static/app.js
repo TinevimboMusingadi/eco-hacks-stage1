@@ -61,7 +61,7 @@ document.querySelectorAll("#mode button").forEach((b) => b.addEventListener("cli
   MODE = b.dataset.mode;
   document.querySelectorAll("#mode button").forEach((x) => x.classList.toggle("on", x === b));
   document.querySelectorAll(".agent-only").forEach((x) => x.classList.toggle("hidden", MODE !== "agent"));
-  $("#run").firstChild.textContent = MODE === "agent" ? "Run agent " : "Check claims ";
+  $("#run").firstChild.textContent = MODE === "agent" ? "Deep check " : "Fast check ";
 }));
 
 async function runCheck() {
@@ -341,9 +341,14 @@ function openDoc(id) {
 // ---------- agent mode ----------
 const ICON = { search_policies: "⌕", get_clause: "§", read_policy: "▤", check_claim_rules: "⚖", ask_user: "?", thinking: "…", message: "›", claims: "≡", submitted: "✓", error: "!", result: "◼" };
 let AGENT = null, clockT = null;
+const PHASES = [["plan", "Plan"], ["research", "Research"], ["rules", "Rule check"], ["ask", "Ask you"], ["decide", "Decide"], ["guards", "Guards"]];
+let COT = null;
 function resetAgentLog(status) {
   $("#agent-panel").classList.remove("hidden");
   $("#agent-log").innerHTML = "";
+  $("#board").innerHTML = "";
+  COT = { phase: -1, counts: {}, thoughts: 0, claims: [], hitsBy: {} };
+  $("#phases").innerHTML = PHASES.map(([k, l], i) => `<div class="ph" id="ph-${k}"><div class="n">${i + 1}</div><div class="l">${l}</div><div class="c"></div></div>`).join("");
   $("#agent-status").textContent = status || "";
   $("#agent-clock").textContent = "";
 }
@@ -373,9 +378,75 @@ function resultHtml(name, r) {
   if (name === "ask_user") return `<div class="res">answer: ${esc(r.answer)}</div>`;
   return `<div class="res">${esc(JSON.stringify(r).slice(0, 200))}</div>`;
 }
+// ----- chain-of-thought helpers -----
+function setPhase(k, count) {
+  if (!COT) return;
+  const idx = PHASES.findIndex((p) => p[0] === k);
+  if (count) COT.counts[k] = (COT.counts[k] || 0) + count;
+  if (idx > COT.phase) COT.phase = idx;
+  PHASES.forEach(([key], i) => {
+    const el = $("#ph-" + key); if (!el) return;
+    el.classList.toggle("active", i === COT.phase && key !== "guards");
+    el.classList.toggle("done", i < COT.phase || (key === "guards" && COT.phase === i));
+    if (COT.counts[key]) el.querySelector(".c").textContent = COT.counts[key] + (key === "ask" ? " question" : key === "plan" ? " thought" : " call") + (COT.counts[key] > 1 ? "s" : "");
+  });
+}
+const toks = (t) => new Set(String(t).toLowerCase().match(/[a-z0-9.]+/g) || []);
+function bestClaim(q) {
+  const qt = toks(q); let best = null, bs = 0;
+  COT.claims.forEach((c) => { const ct = toks(c.text); let sc = 0; qt.forEach((w) => { if (ct.has(w) && w.length > 2) sc++; }); if (sc > bs) { bs = sc; best = c.i; } });
+  return best;
+}
+function mark(i, stage, note) {
+  const card = $("#bc-" + i); if (!card) return;
+  card.querySelector(`.st[data-s="${stage}"]`)?.classList.add("on");
+  document.querySelectorAll(".bc").forEach((x) => x.classList.toggle("live", x === card));
+  if (note) card.querySelector(".note").textContent = note;
+}
 function onAgentEvent(e, run, replay) {
+  if (COT) {
+    if (e.type === "claims") {
+      COT.claims = e.claims;
+      $("#board").innerHTML = e.claims.map((c) => `<div class="bc" id="bc-${c.i}"><div class="bt"><b>${c.i}</b>${esc(c.text.length > 110 ? c.text.slice(0, 110) + "…" : c.text)}</div>
+        <div class="track"><span class="st" data-s="search">search</span><span class="st" data-s="read">read</span><span class="st" data-s="rules">rules</span><span class="st" data-s="ask">asked</span><span class="st" data-s="verdict">…</span></div><div class="note"></div></div>`).join("");
+      setPhase("plan");
+    } else if (e.type === "thinking") setPhase(COT.phase < 1 ? "plan" : PHASES[COT.phase][0], COT.phase < 1 ? 1 : 0);
+    else if (e.type === "tool_call") {
+      const a = e.args || {};
+      if (e.name === "search_policies") { setPhase("research", 1); const i = bestClaim(a.query); if (i) { mark(i, "search", `searching “${a.query}”`); COT.hitsBy[e.id] = i; } }
+      else if (e.name === "get_clause" || e.name === "read_policy") {
+        setPhase("research", 1);
+        const id = String(a.clause_id || "").toUpperCase();
+        const c = COT.claims.find((x) => (x.refs || []).includes(id)) || COT.claims.find((x) => (COT.hitsBy["c" + x.i] || []).includes(id));
+        if (c) mark(c.i, "read", `reading clause ${id}`);
+        else if (e.name === "read_policy") COT.claims.forEach((x) => { if (!$("#bc-" + x.i + " .st[data-s=read]").classList.contains("on") && $("#bc-" + x.i + " .st[data-s=search]").classList.contains("on")) mark(x.i, "read", `reading policy ${a.policy}`); });
+      } else if (e.name === "check_claim_rules") { setPhase("rules", 1); mark(a.sentence, "rules", `rule check vs clause ${a.clause_id}`); }
+    } else if (e.type === "tool_result" && e.name === "search_policies" && COT.hitsBy[e.id]) {
+      COT.hitsBy["c" + COT.hitsBy[e.id]] = (COT.hitsBy["c" + COT.hitsBy[e.id]] || []).concat((e.result.hits || []).map((h) => h.id));
+    } else if (e.type === "tool_result" && e.name === "check_claim_rules" && e.result.issues) {
+      const sent = [...document.querySelectorAll("#agent-log .ev")].find((x) => x.dataset.id === e.id);
+      const i = sent && +(sent.querySelector(".args")?.textContent.match(/sentence (\d+)/) || [])[1];
+      if (i) mark(i, "rules", e.result.issues.length ? e.result.issues.map((x) => x.split(":")[0]).join(" · ") : "rules: no issues");
+    } else if (e.type === "question") { setPhase("ask", 1); if (e.sentence) mark(e.sentence, "ask", "waiting for your answer"); COT.claims.forEach((c) => { if (e.question.includes(c.text.slice(0, 18))) mark(c.i, "ask"); }); }
+    else if (e.type === "submitted") setPhase("decide", 1);
+    else if (e.type === "result") {
+      setPhase("guards");
+      (e.result.claims || []).forEach((c) => {
+        const v = $("#bc-" + c.i + " .st[data-s=verdict]"); if (!v) return;
+        v.textContent = c.is_claim ? (c.verdict === "TRUE" ? "✓ TRUE" : "✕ FALSE") : "not a claim";
+        v.classList.add(c.verdict === "TRUE" ? "v-T" : "v-F");
+        $("#bc-" + c.i + " .note").textContent = c.clause ? `clause ${c.clause_label}${c.error_type ? " · " + c.error_type.replace("_", " ") : ""}` : (c.is_claim ? "no clause supports this" : "");
+      });
+      document.querySelectorAll(".bc").forEach((x) => x.classList.remove("live"));
+    }
+  }
   if (e.type === "claims") evRow(e, ICON.claims, `<span class="tool">split</span> <span class="args">${e.claims.length} sentence(s) → handed to the agent</span>`);
-  else if (e.type === "thinking") { const d = evRow(e, ICON.thinking, `<div class="think" title="click to expand">${esc(e.text)}</div>`); d.querySelector(".think").onclick = (x) => x.target.classList.toggle("open"); }
+  else if (e.type === "thinking") {
+    const n = COT ? ++COT.thoughts : "";
+    const ph = COT && COT.phase >= 0 ? PHASES[COT.phase][1] : "Plan";
+    const d = evRow(e, String(n), `<div class="tlabel">Thought ${n} · ${esc(ph)}</div><div class="think" title="click to expand">${esc(e.text)}</div>`, "thought");
+    d.querySelector(".think").onclick = (x) => x.target.classList.toggle("open");
+  }
   else if (e.type === "message") evRow(e, ICON.message, `<span class="args">${esc(e.text)}</span>`);
   else if (e.type === "tool_call" && e.name !== "ask_user") evRow(e, ICON[e.name] || "•", `<span class="tool">${esc(e.name)}</span> <span class="args">${argText(e.name, e.args)}</span>`, replay ? "" : "running");
   else if (e.type === "tool_result") {
@@ -435,3 +506,5 @@ async function runAgent(text) {
     $("#run").disabled = false;
   }
 }
+
+$("#show-thoughts").addEventListener("change", (e) => $("#agent-log").classList.toggle("hide-thoughts", !e.target.checked));

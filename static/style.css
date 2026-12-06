@@ -212,3 +212,41 @@ canvas { width: 100%; height: auto; background: var(--well); border: 1px solid v
 .doc .dc.target { background: var(--hl); outline: 1.5px solid var(--white); }
 .doc .dc.target .id:before { content: "▶ "; }
 .doc .docnav { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 14px; }
+
+/* fast / deep labels */
+.seg-sub { font-weight: 400; font-size: 10px; letter-spacing: .04em; opacity: .7; margin-left: 3px; }
+
+/* chain-of-thought: phase stepper */
+.phases { display: flex; gap: 0; margin: 4px 0 16px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ph { flex: 1; padding: 10px 12px; border-right: 1px solid var(--line); position: relative; transition: background .3s; }
+.ph:last-child { border-right: 0; }
+.ph .n { font: 600 10px var(--mono); color: var(--silver-dim); letter-spacing: .1em; }
+.ph .l { font-size: 13px; font-weight: 600; color: var(--silver-dim); }
+.ph .c { font: 11px var(--mono); color: var(--silver-dim); min-height: 14px; }
+.ph.done { background: var(--hl); }
+.ph.done .l { color: var(--text); }
+.ph.done .n:after { content: " ✓"; }
+.ph.active { background: var(--white); }
+.ph.active .l, .ph.active .n, .ph.active .c { color: var(--on-ink); }
+.ph.active:after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: linear-gradient(90deg, transparent, var(--on-ink), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: slide 1.1s infinite linear; }
+
+/* claim board */
+.cot-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 2fr; gap: 20px; }
+.bc { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; background: var(--well); transition: border-color .3s; }
+.bc .bt { font-size: 12.5px; color: var(--text); margin-bottom: 6px; }
+.bc .bt b { font-family: var(--mono); margin-right: 4px; }
+.bc .track { display: flex; gap: 4px; flex-wrap: wrap; }
+.bc .st { font: 10px var(--mono); padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line2); color: var(--silver-dim); }
+.bc .st.on { border-color: var(--silver); color: var(--text); }
+.bc .st.v-T { background: var(--white); color: var(--on-ink); border-color: var(--white); font-weight: 700; }
+.bc .st.v-F { background: var(--on-ink); color: var(--white); border-color: var(--white); font-weight: 700; }
+.bc.live { border-color: var(--silver); }
+.bc .note { font-size: 11px; color: var(--silver-dim); margin-top: 5px; }
+
+/* thoughts as numbered steps */
+.ev.thought .ic { font: 700 10px var(--mono); border: 1px solid var(--line2); border-radius: 50%; width: 20px; height: 20px; line-height: 18px; }
+.ev.thought .think { border-left: 2px solid var(--line2); padding-left: 8px; font-style: normal; color: var(--silver); }
+.ev.thought .tlabel { font: 600 10px var(--mono); letter-spacing: .1em; color: var(--silver-dim); text-transform: uppercase; }
+.hide-thoughts .ev.thought { display: none; }
+@media (max-width: 900px) { .cot-grid { grid-template-columns: 1fr; } .phases { flex-wrap: wrap; } }
+.cot-grid > div:first-child { position: sticky; top: 84px; align-self: start; }
