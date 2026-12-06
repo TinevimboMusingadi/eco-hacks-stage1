@@ -69,7 +69,7 @@ python3 -m app.evaluate deepseek-v4-flash agent
 ---
 
 ## Added after the pitch
-The pitch and slides match tag [`submission-v1`](../../tree/submission-v1). Added since then:
+The pitch and slides match commit [`4dc2609`](../../tree/4dc2609f02e3b413ee2c28f6e9ba7ac286cc99e8) (tag `submission-v1`). Added since then:
 * **Document upload with quick indexing** (below).
 * **Gemini fallback:** if CAIMEX chat is unavailable, the same request goes to Gemini; runs show it clearly.
 * **Full system design document:** [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md).
