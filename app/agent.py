@@ -128,6 +128,7 @@ class AgentRun:
     def __init__(self, text, model=None, allow_questions=True, claims=None, emit=None, answer_timeout=240):
         self.id = uuid.uuid4().hex[:12]
         self.text, self.model = text, model or config.CHAT_MODEL
+        self.used = set()  # models that actually answered (shows a Gemini fallback if one happened)
         self.allow_questions = allow_questions
         self.claims_in = claims
         self.events, self.cond = [], threading.Condition()
@@ -218,6 +219,10 @@ class AgentRun:
                 if force:
                     msgs.append({"role": "user", "content": "Turn limit reached. Call submit_verdicts now."})
                 content, info = llm.chat_tools(msgs, tools, model=self.model)
+                if str(info.get("model", "")).startswith("gemini:") and info["model"] not in self.used:
+                    self.emit("message", text=f"CAIMEX chat is unavailable, so this turn was answered by the "
+                                              f"Gemini fallback ({info['model'][7:]}).")
+                self.used.add(info.get("model"))
                 self.cost += info["cost"]
                 tokens += info["usage"].get("total_tokens", 0)
                 msg = info["message"]
@@ -293,7 +298,7 @@ class AgentRun:
                  "detail": {"log": guard_log or ["no overrides"]}},
             ]
             self.result = {"claims": results, "trace": trace, "events": self.events, "qa": self.qa,
-                           "summary": summarize(results, self.t0, self.cost, self.model, "agent")}
+                           "summary": summarize(results, self.t0, self.cost, self.model, "agent", used=self.used)}
             self.emit("result", result={k: v for k, v in self.result.items() if k != "events"})
         except Exception as e:
             self.emit("error", message=str(e))

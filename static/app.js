@@ -33,7 +33,7 @@ const EXAMPLES = [
 async function boot() {
   try {
     const s = await api("/api/status");
-    $("#status").innerHTML = `<span class="dot"></span><b>${s.n_clauses}</b> clauses · <b>${s.policies.length}</b> policies · ${s.meta.n_amendments} amendments<br>${s.embed_model} · ${s.rerank_model} · as of ${s.meta.as_of}`;
+    $("#status").innerHTML = `<span class="dot"></span><b>${s.n_clauses}</b> clauses · <b>${s.policies.length}</b> policies · ${s.meta.n_amendments} amendments<br>${s.embed_model} · ${s.rerank_model} · as of ${s.meta.as_of}${s.gemini_fallback ? `<br>fallback: CAIMEX models → ${esc(s.gemini_model)} (Gemini, only if CAIMEX is down)` : ""}`;
     $("#model").innerHTML = s.models.map((m) => `<option ${m === s.chat_model ? "selected" : ""}>${m}</option>`).join("");
     $("#emb-model").textContent = s.embed_model;
   } catch (e) {
@@ -198,7 +198,7 @@ async function refreshIndex() {
 async function refreshStatus() {
   try {
     const s = await api("/api/status");
-    $("#status").innerHTML = `<span class="dot"></span><b>${s.n_clauses}</b> clauses · <b>${s.policies.length}</b> policies · ${s.meta.n_amendments} amendments<br>${s.embed_model} · ${s.rerank_model} · as of ${s.meta.as_of}`;
+    $("#status").innerHTML = `<span class="dot"></span><b>${s.n_clauses}</b> clauses · <b>${s.policies.length}</b> policies · ${s.meta.n_amendments} amendments<br>${s.embed_model} · ${s.rerank_model} · as of ${s.meta.as_of}${s.gemini_fallback ? `<br>fallback: CAIMEX models → ${esc(s.gemini_model)} (Gemini, only if CAIMEX is down)` : ""}`;
   } catch (e) { /* keep old status */ }
 }
 const buildNote = (m) => `${m.mode === "full" ? "full rebuild" : "quick index"}: ${m.n_embedded} embedded, ${m.n_reused} reused · ${ms(m.build_ms || 0)} · ${money(m.embed_cost)}`;

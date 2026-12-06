@@ -26,7 +26,12 @@ Read `AGENTS.md` first (run, architecture, SSE events, rules). This file is the 
 * A fallback call is visible in the trace: model `gemini:<name>`, route `gemini-fallback`; cost is not tracked (0).
 * **Rule conflict:** `data/CHALLENGE.md` says "Use CAIMEX for all AI". Keep `GEMINI_FALLBACK` off (or remove the
   key) for the judged demo unless the organisers allow it. Do not mention the key in code, logs or commits.
-* Not yet re-run: the `ask` and `agent` evaluations with the fallback forced. Re-run both after changing prompts.
+* Tested with a simulated CAIMEX chat outage: Fast and Deep check both answered via Gemini with correct verdicts
+  (late registration USD 25 → FALSE superseded by A1; 14-character passwords → TRUE 9.4). The run summary then
+  reads `deepseek-v4-flash → gemini:gemini-3.5-flash-lite (fallback)`, the agent log says which turns Gemini
+  answered, and the header shows the fallback when it is enabled.
+* If CAIMEX embeddings fail too, retrieval drops to keyword (BM25) search only, so a check can still finish.
+* Enabled on the Render deploy (`GEMINI_FALLBACK=1`, key as a secret env var) at the team's request.
 
 ## Keys
 Both keys were pasted into chat; rotate them (caimex.ai -> API keys, Google AI Studio) after the event.

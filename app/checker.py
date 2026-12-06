@@ -168,14 +168,20 @@ def check(text, model=None, rerank=True, k=6, claims=None):
                   "detail": {"log": guard_log or ["no overrides"]}})
 
     total_cost = sum(t["detail"].get("cost", 0) for t in trace)
-    return {"claims": results, "trace": trace, "summary": summarize(results, t0, total_cost, model, "ask")}
+    return {"claims": results, "trace": trace,
+            "summary": summarize(results, t0, total_cost, model, "ask", used={c.get("model") for c in llm_calls})}
 
 
-def summarize(results, t0, cost, model, mode):
+def summarize(results, t0, cost, model, mode, used=()):
     real = [r for r in results if r["is_claim"]]
-    return {"n": len(real), "true": sum(r["verdict"] == "TRUE" for r in real),
-            "false": sum(r["verdict"] == "FALSE" for r in real), "skipped": len(results) - len(real),
-            "ms": int((time.time() - t0) * 1000), "cost": cost, "model": model, "mode": mode}
+    out = {"n": len(real), "true": sum(r["verdict"] == "TRUE" for r in real),
+           "false": sum(r["verdict"] == "FALSE" for r in real), "skipped": len(results) - len(real),
+           "ms": int((time.time() - t0) * 1000), "cost": cost, "model": model, "mode": mode}
+    gem = sorted(m for m in used if m and str(m).startswith("gemini:"))
+    if gem:  # CAIMEX chat was unavailable for at least one call and Gemini answered
+        out["fallback"] = gem[0]
+        out["model"] = f"{model} → {gem[0]} (fallback)"
+    return out
 
 
 def rule_findings(claim_text, clause):

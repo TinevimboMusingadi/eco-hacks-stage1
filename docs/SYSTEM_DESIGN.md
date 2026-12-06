@@ -129,6 +129,12 @@ server and never reaches the browser.
 * Ask mode adds a second safety net in `_verify_batch`: if a call fails or returns invalid JSON, it retries
   with the next model.
 
+**Gemini fallback (optional, `GEMINI_FALLBACK=1`).** If a CAIMEX chat call still fails after its retries and
+`fallback_models`, `_chat_post` re-sends the same request (tools included) to Gemini's OpenAI-compatible endpoint
+(`gemini-3.5-flash-lite`). The call is labelled `gemini:<model>` in the trace and run summary. If embeddings
+fail, retrieval falls back to BM25 only. It is off by default because the challenge says all AI must go through
+CAIMEX; it only runs when CAIMEX is unavailable.
+
 ### 4.1 Embeddings
 ```http
 POST https://api.caimex.ai/v1/embeddings

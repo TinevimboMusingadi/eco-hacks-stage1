@@ -42,7 +42,9 @@ class SearchReq(BaseModel):
 def status():
     return {"ready": INDEX.ready, "meta": INDEX.meta, "chat_model": config.CHAT_MODEL, "models": config.CHAT_MODELS,
             "embed_model": config.EMBED_MODEL, "rerank_model": config.RERANK_MODEL,
-            "policies": INDEX.policies, "n_clauses": len(INDEX.clauses), "key_set": bool(config.CAIMEX_API_KEY)}
+            "policies": INDEX.policies, "n_clauses": len(INDEX.clauses), "key_set": bool(config.CAIMEX_API_KEY),
+            "gemini_fallback": bool(config.GEMINI_FALLBACK and config.GEMINI_API_KEY),
+            "gemini_model": config.GEMINI_MODEL}
 
 
 @app.post("/api/check")

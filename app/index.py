@@ -108,10 +108,14 @@ class Index:
     def search_many(self, queries, k=6, rerank=True, pool=14, forced=None):
         """Retrieve for several queries at once (one embedding call). Returns per-query hits + trace info."""
         forced = forced or [[] for _ in queries]
-        qv, einfo = llm.embed(queries)
-        qv = np.asarray(qv, dtype=np.float32)
-        qv = qv / np.clip(np.linalg.norm(qv, axis=1, keepdims=True), 1e-9, None)
-        dense_all = qv @ self.vecs.T
+        try:
+            qv, einfo = llm.embed(queries)
+            qv = np.asarray(qv, dtype=np.float32)
+            qv = qv / np.clip(np.linalg.norm(qv, axis=1, keepdims=True), 1e-9, None)
+            dense_all = qv @ self.vecs.T
+        except Exception as e:  # embeddings down → keyword (BM25) retrieval only
+            einfo = {"model": config.EMBED_MODEL, "ms": 0, "cost": 0.0, "error": str(e)[:300]}
+            dense_all = np.zeros((len(queries), len(self.clauses)), dtype=np.float32)
         results, rinfos = [], []
         for qi, q in enumerate(queries):
             dense = dense_all[qi]

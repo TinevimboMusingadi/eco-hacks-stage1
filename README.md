@@ -68,6 +68,12 @@ python3 -m app.evaluate deepseek-v4-flash agent
 
 ---
 
+## Added after the pitch
+The pitch and slides match tag [`submission-v1`](../../tree/submission-v1). Added since then:
+* **Document upload with quick indexing** (below).
+* **Gemini fallback:** if CAIMEX chat is unavailable, the same request goes to Gemini; runs show it clearly.
+* **Full system design document:** [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md).
+
 ## Adding documents
 Index tab → **Documents** → drop a `.pdf`, `.md` or `.txt`.
 * A new policy becomes number 15, 16, … Numbered statements (`**1.2** …`, `1.2 …`) become clauses `15.1, 15.2…`;
