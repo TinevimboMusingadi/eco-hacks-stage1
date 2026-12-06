@@ -63,6 +63,13 @@ Event types: `claims, thinking, message, tool_call, tool_result, question, answe
 
 Because the runs live in memory, run **one** server process (no `--workers N`), or questions won't find their run.
 
+## Hosted copy (Render)
+Service `hallucination-hunt` (free plan, Frankfurt) at https://hallucination-hunt-iyxk.onrender.com. It auto-deploys
+on every push to `claude/vibrant-thompson-99rg0n`. Build: `pip install -r requirements.txt`. Start:
+`uvicorn app.server:app --host 0.0.0.0 --port $PORT`. Environment variables: `CAIMEX_API_KEY` (secret),
+`PYTHON_VERSION=3.12.7`, `CHAT_MODEL`. The disk is ephemeral, so the index is rebuilt on each start and history
+resets.
+
 ## Rules when editing
 * Keep the verdict logic in `checker.finalize()` (shared guards). Both modes must use it.
 * After any prompt or logic change, run the evaluation for **both** modes. They must stay at 100% on the practice

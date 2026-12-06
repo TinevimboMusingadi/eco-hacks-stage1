@@ -14,7 +14,7 @@
      with the change 50% → 60% shown.
    * The misattributed citation (Section 2.8) is **FALSE** even though the fact is true. Click the clause chip
      to open the policy document at that clause.
-   * Point out the time and cost: one LLM call, about $0.002.
+   * Point out the time and cost: one LLM call, about $0.001 per answer.
 3. **Behind the scenes** (40 s): click the *Hybrid retrieval* step, then *LLM verification* to show the exact
    prompt, the model's reasoning and the raw JSON. Open *Behind the scenes* on a card to show dense / BM25 / rerank
    scores. Optionally show the **Index** tab's embedding map.

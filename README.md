@@ -8,7 +8,7 @@ proves it. All AI runs through **CAIMEX**. There are two modes:
 | Label in the UI | **Ask · fast check** | **Agent · deep check** |
 | What it is | Fixed pipeline: retrieve → one LLM call → guards | DeepSeek runs its own research with tools |
 | Talks to you? | No | Yes: it asks when a fact looks misremembered (e.g. an old pre-amendment value) or ambiguous |
-| Speed / cost per answer | ~8–15 s · ~$0.002 | ~20–35 s · ~$0.005 |
+| Speed / cost per answer (measured, real CAIMEX cost) | ~8–16 s · ~$0.001 | ~20–35 s · ~$0.003 (2.7×) |
 | Practice set (84 claims) | **100%** verdicts, **100%** with correct clause | **100%** verdicts, **100%** with correct clause |
 | Best for | Judges typing many prompts quickly | Showing the reasoning live and catching misconceptions |
 
@@ -17,6 +17,9 @@ Both modes share the same index, the same deterministic **guards**, the same res
 ---
 
 ## Quick start
+
+**Live demo:** https://hallucination-hunt-iyxk.onrender.com (Render free plan: wake it about 1 minute before use).
+**Local agent setup:** paste [`docs/LOCAL_AGENT_PROMPT.md`](docs/LOCAL_AGENT_PROMPT.md) into your coding agent.
 
 **Windows:** double-click `run.bat`. **macOS/Linux:** `./run.sh`. Both ask for your CAIMEX key once, save it to the
 git-ignored `.env`, and open the app. More detail, including how the agent's live events work, is in

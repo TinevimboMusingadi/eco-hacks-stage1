@@ -202,6 +202,6 @@ def eval_status():
 app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def root():
     return FileResponse(config.STATIC_DIR / "index.html")
