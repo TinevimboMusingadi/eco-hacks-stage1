@@ -27,7 +27,7 @@ Set up and run the "Hallucination Hunt" app on this computer for me.
 5. Verify:
    - GET http://localhost:8000/api/status -> "ready": true, n_clauses 194, gemini_fallback true/false as set.
      The first start embeds the policies through CAIMEX (about 6 s) and saves data/store.db.
-   - Open http://localhost:8000. Click a Fast-check example chip. "Late registration costs USD 25" should come back
+   - Open http://localhost:8000, type "Late registration costs USD 25." and press Fast check. It should come back
      FALSE (superseded by A1, clause 1.7).
    - Switch to "Agent (deep check)" and run the same sentence. You should see tool calls stream in and the same verdict.
    - Index tab -> Documents: drop a .md/.txt/.pdf file. It should appear as policy 15 with its clauses.
