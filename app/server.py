@@ -4,11 +4,13 @@ import threading
 
 import numpy as np
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import checker, config, evaluate, store
+import time
+
+from . import agent, checker, config, evaluate, store
 from .index import INDEX
 
 app = FastAPI(title="Hallucination Hunt")
@@ -52,6 +54,72 @@ def check(req: CheckReq):
     res["run_id"] = store.save_run("check", req.text, res["summary"].get("model"), res["summary"], res,
                                    res["summary"].get("ms", 0), res["summary"].get("cost", 0))
     return res
+
+
+class AgentReq(BaseModel):
+    text: str
+    model: str | None = None
+    allow_questions: bool = True
+
+
+class AnswerReq(BaseModel):
+    answer: str = ""
+
+
+@app.post("/api/agent/start")
+def agent_start(req: AgentReq):
+    """Start an Agent-mode run in the background; stream it from /api/agent/{id}/events."""
+    if not req.text.strip():
+        raise HTTPException(400, "Paste an answer or a sentence to check.")
+    run = agent.AgentRun(req.text, model=req.model, allow_questions=req.allow_questions)
+    agent.RUNS[run.id] = run
+
+    def go():
+        res = run.run()
+        if res:
+            store.save_run("agent", req.text, run.model, res["summary"], res, res["summary"]["ms"], res["summary"]["cost"])
+
+    threading.Thread(target=go, daemon=True).start()
+    return {"run_id": run.id}
+
+
+@app.get("/api/agent/{rid}/events")
+def agent_events(rid: str, since: int = 0):
+    """Server-sent events: every tool call, tool result, question and the final result, as they happen."""
+    run = agent.RUNS.get(rid)
+    if not run:
+        raise HTTPException(404)
+
+    def gen():
+        i = since
+        while True:
+            with run.cond:
+                while i >= len(run.events) and not run.done:
+                    run.cond.wait(15)
+                    if i >= len(run.events) and not run.done:
+                        break
+                batch = run.events[i:]
+            if not batch:
+                if run.done:
+                    return
+                yield ": keep-alive\n\n"
+                continue
+            for ev in batch:
+                i += 1
+                yield f"data: {json.dumps(ev)}\n\n"
+                if ev["type"] == "done":
+                    return
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/agent/{rid}/answer")
+def agent_answer(rid: str, req: AnswerReq):
+    run = agent.RUNS.get(rid)
+    if not run:
+        raise HTTPException(404)
+    run.answer(req.answer)
+    return {"ok": True}
 
 
 @app.post("/api/search")
@@ -106,16 +174,16 @@ def practice():
 
 
 @app.post("/api/eval")
-def eval_start(model: str | None = None):
+def eval_start(model: str | None = None, mode: str = "ask"):
     if _eval_state["running"]:
         return {"running": True}
     _eval_state.update(running=True, result=None, error=None)
 
     def go():
         try:
-            r = evaluate.run(model=model)
+            r = evaluate.run(model=model, mode=mode)
             _eval_state["result"] = r
-            store.save_run("eval", f"practice set ({r['n']} claims)", r["model"],
+            store.save_run("eval", f"practice set ({r['n']} claims, {mode} mode)", r["model"],
                            {k: v for k, v in r.items() if k != "rows"}, r, int(r["seconds"] * 1000), r["cost"])
         except Exception as e:
             _eval_state["error"] = str(e)

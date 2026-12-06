@@ -23,6 +23,7 @@
     <button data-tab="history">History</button>
   </nav>
   <div class="status" id="status">connecting…</div>
+  <button id="theme" class="ghost theme-btn" title="Toggle light / dark (for projectors)">☀ Light</button>
 </header>
 
 <main>
@@ -30,8 +31,15 @@
   <section id="tab-check" class="tab active">
     <div class="input-card">
       <div class="row between">
-        <label class="eyebrow" for="answer">Paste an AI-written answer or a single sentence</label>
         <div class="row gap">
+          <div class="seg" id="mode">
+            <button data-mode="ask" class="on" title="Fixed pipeline: retrieve → one LLM call → guards. Fastest.">Ask</button>
+            <button data-mode="agent" title="DeepSeek drives its own research with tools and may ask you questions.">Agent</button>
+          </div>
+          <label class="eyebrow" for="answer">Paste an AI-written answer or a single sentence</label>
+        </div>
+        <div class="row gap">
+          <label class="toggle agent-only hidden"><input type="checkbox" id="allow-q" checked> agent may ask me</label>
           <select id="sample"><option value="">Load a practice answer…</option></select>
           <select id="model" title="Verifier model"></select>
           <label class="toggle"><input type="checkbox" id="rerank" checked> rerank</label>
@@ -42,6 +50,11 @@
         <div class="chips" id="chips"></div>
         <button id="run" class="primary">Check claims <kbd>Ctrl ↵</kbd></button>
       </div>
+    </div>
+
+    <div id="agent-panel" class="agent-panel hidden">
+      <div class="row between"><h3>Agent transcript <span class="muted" id="agent-status"></span></h3><span class="mono small muted" id="agent-clock"></span></div>
+      <div id="agent-log"></div>
     </div>
 
     <div id="result" class="hidden">
@@ -92,7 +105,10 @@
     <div class="card">
       <div class="row between">
         <div><h3>Practice set evaluation</h3><div class="muted small">20 answers · 85 labelled claims. Uses the provided claim splits and the selected model.</div></div>
-        <button id="eval-run" class="primary">Run evaluation</button>
+        <div class="row gap">
+          <div class="seg" id="eval-mode"><button data-mode="ask" class="on">Ask</button><button data-mode="agent">Agent</button></div>
+          <button id="eval-run" class="primary">Run evaluation</button>
+        </div>
       </div>
       <div id="eval-out"></div>
     </div>

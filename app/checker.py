@@ -163,35 +163,70 @@ def check(text, model=None, rerank=True, k=6, claims=None):
 
     # 4. deterministic guards
     ts = time.time()
-    guard_log = []
-    results = []
+    results, guard_log = finalize(items, verdicts)
+    trace.append({"step": "guard", "label": "Citation & amendment guards", "ms": int((time.time() - ts) * 1000),
+                  "detail": {"log": guard_log or ["no overrides"]}})
+
+    total_cost = sum(t["detail"].get("cost", 0) for t in trace)
+    return {"claims": results, "trace": trace, "summary": summarize(results, t0, total_cost, model, "ask")}
+
+
+def summarize(results, t0, cost, model, mode):
+    real = [r for r in results if r["is_claim"]]
+    return {"n": len(real), "true": sum(r["verdict"] == "TRUE" for r in real),
+            "false": sum(r["verdict"] == "FALSE" for r in real), "skipped": len(results) - len(real),
+            "ms": int((time.time() - t0) * 1000), "cost": cost, "model": model, "mode": mode}
+
+
+def rule_findings(claim_text, clause):
+    """Deterministic checks for one claim against one clause (also exposed to the agent as a tool)."""
+    refs = cited_refs(claim_text)
+    out = {"cited_refs": refs, "clause_exists": clause in INDEX.by_id if clause else False, "issues": []}
+    c = INDEX.by_id.get(clause) if clause else None
+    if refs and clause and not any(clause in _equiv(r) for r in refs):
+        out["issues"].append(f"MISATTRIBUTED: claim cites {', '.join(refs)} but you propose clause {clause}.")
+    if c:
+        a = c.get("amendment")
+        if a and a.get("in_force"):
+            out["amendment"] = f"{a['id']} replaced “{a['old']}” with “{a['new']}” from {a['effective_text']}"
+            if re.search(r"(?<![\w.])" + re.escape(a["old"]) + r"(?!\w)", claim_text, re.I) and \
+                    not re.search(re.escape(a["new"]), claim_text, re.I):
+                out["issues"].append(f"SUPERSEDED: claim uses old value “{a['old']}”; current value is “{a['new']}”.")
+        nums_claim = set(re.findall(r"\d+(?:\.\d+)?", re.sub(r"\(?(?:section|clause)s?\s*\d+\.\d+\)?|\bA\d{1,2}\b|\(\d+\.\d+\)", "", claim_text, flags=re.I)))
+        nums_clause = set(re.findall(r"\d+(?:\.\d+)?", c["text"]))
+        if nums_claim - nums_clause:
+            out["issues"].append(f"NUMBERS not in clause: {sorted(nums_claim - nums_clause)} (clause has {sorted(nums_clause)}); "
+                                 "check whether the value differs or is written in words.")
+        out["clause_text"] = c["text"]
+    return out
+
+
+def finalize(items, verdicts):
+    """Turn model verdicts into results, applying the citation / amendment / no-clause guards."""
+    guard_log, results = [], []
     for it in items:
-        v = verdicts.get(it["i"]) or {}
+        v = dict(verdicts.get(it["i"]) or {})
         is_claim = v.get("is_claim", True)
-        verdict = str(v.get("verdict", "FALSE")).upper()
-        verdict = "TRUE" if verdict.startswith("T") else "FALSE"
+        verdict = "TRUE" if str(v.get("verdict", "FALSE")).upper().startswith("T") else "FALSE"
         clause = v.get("clause")
-        clause = str(clause).strip().lstrip("§").replace("Section ", "") if clause else None
+        clause = re.sub(r"(?i)^(section|clause)\s*", "", str(clause).strip().lstrip("§")) if clause else None
         if clause and clause not in INDEX.by_id:
             guard_log.append(f"#{it['i']}: model cited unknown clause {clause!r} → cleared")
             clause = None
         etype = v.get("error_type") if verdict == "FALSE" else None
-        # citation guard: a TRUE claim must cite the clause that supports it
-        if verdict == "TRUE" and it["refs"] and clause:
-            ok = any(clause in _equiv(r) for r in it["refs"])
-            if not ok:
-                verdict, etype = "FALSE", "misattributed"
-                v["explanation"] = (f"The fact is in clause {clause}, but the answer cites "
-                                    f"{', '.join(it['refs'])}. " + (v.get("explanation") or ""))
-                guard_log.append(f"#{it['i']}: cites {it['refs']} but support is {clause} → FALSE (misattributed)")
-        # superseded guard: TRUE claim containing an amended-away value and not the new one
+        if verdict == "TRUE" and it["refs"] and clause and not any(clause in _equiv(r) for r in it["refs"]):
+            verdict, etype = "FALSE", "misattributed"
+            v["explanation"] = (f"The fact is in clause {clause}, but the answer cites "
+                                f"{', '.join(it['refs'])}. " + (v.get("explanation") or ""))
+            guard_log.append(f"#{it['i']}: cites {it['refs']} but support is {clause} → FALSE (misattributed)")
         if verdict == "TRUE" and clause:
             c = INDEX.by_id.get(clause)
             a = c and c.get("amendment")
             if a and a.get("in_force") and re.search(r"(?<![\w.])" + re.escape(a["old"]) + r"(?!\w)", it["text"], re.I) \
                     and not re.search(re.escape(a["new"]), it["text"], re.I):
                 verdict, etype = "FALSE", "superseded"
-                v["explanation"] = f"Uses the old value “{a['old']}”; {a['id']} changed it to “{a['new']}”."
+                v["explanation"] = (f"Uses the old value “{a['old']}”; {a['id']} changed it to “{a['new']}”. "
+                                    + (v.get("explanation") or ""))
                 guard_log.append(f"#{it['i']}: old value '{a['old']}' superseded by {a['id']} → FALSE")
         if not clause and verdict == "TRUE":
             verdict, etype = "FALSE", "invented"
@@ -202,16 +237,9 @@ def check(text, model=None, rerank=True, k=6, claims=None):
             "clause": clause, "clause_label": ref_label(clause), "error_type": etype,
             "evidence": v.get("evidence"), "explanation": v.get("explanation"), "cited": it["refs"],
             "clause_text": cl["text"] if cl else None, "clause_policy": cl["policy"] if cl else None,
+            "clause_policy_num": cl["policy_num"] if cl else None,
             "original_text": cl["original"] if cl and cl.get("amendment") else None,
             "amendment": cl.get("amendment") if cl else None,
-            "hits": it["hits"], "pool": it["pool"],
+            "hits": it.get("hits", []), "pool": it.get("pool", []),
         })
-    trace.append({"step": "guard", "label": "Citation & amendment guards", "ms": int((time.time() - ts) * 1000),
-                  "detail": {"log": guard_log or ["no overrides"]}})
-
-    real = [r for r in results if r["is_claim"]]
-    total_cost = sum(t["detail"].get("cost", 0) for t in trace)
-    summary = {"n": len(real), "true": sum(r["verdict"] == "TRUE" for r in real),
-               "false": sum(r["verdict"] == "FALSE" for r in real), "skipped": len(results) - len(real),
-               "ms": int((time.time() - t0) * 1000), "cost": total_cost, "model": model}
-    return {"claims": results, "trace": trace, "summary": summary}
+    return results, guard_log

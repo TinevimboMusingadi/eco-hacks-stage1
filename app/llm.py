@@ -25,11 +25,29 @@ def _post(path, payload, retries=3):
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"CAIMEX {path} {r.status_code}: {r.text[:500]}")
-            return r.json()
+            d = r.json()
+            if isinstance(d, dict):
+                d["_caimex"] = {k: v for k, v in r.headers.items() if k.lower().startswith("x-caimex")}
+            return d
         except httpx.HTTPError as e:
             last = e
             time.sleep(0.8 * (attempt + 1))
     raise RuntimeError(f"CAIMEX {path} failed: {last}")
+
+
+FALLBACKS = ["deepseek-v4-flash", "glm-5.3-flash"]
+
+
+def _fallbacks(model):
+    return [m for m in FALLBACKS if m != model]
+
+
+def real_cost(d, model, usage):
+    """Prefer CAIMEX's own x-caimex-cost-usd header; fall back to the price table."""
+    try:
+        return float((d.get("_caimex") or {}).get("x-caimex-cost-usd"))
+    except (TypeError, ValueError):
+        return cost(model, usage)
 
 
 def cost(model, usage):
@@ -66,7 +84,8 @@ def chat(messages, model=None, temperature=0.0, max_tokens=4000):
     t0 = time.time()
     d = _post(
         "/chat/completions",
-        {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens},
+        {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens,
+         "fallback_models": _fallbacks(model)},
     )
     msg = d["choices"][0]["message"]
     usage = d.get("usage") or {}
@@ -74,8 +93,25 @@ def chat(messages, model=None, temperature=0.0, max_tokens=4000):
         "model": d.get("model", model),
         "ms": int((time.time() - t0) * 1000),
         "usage": {k: usage.get(k, 0) for k in ("prompt_tokens", "completion_tokens", "total_tokens")},
-        "cost": cost(model, usage),
+        "cost": real_cost(d, model, usage), "route": (d.get("_caimex") or {}).get("x-caimex-route"),
         "reasoning": (msg.get("reasoning_content") or msg.get("reasoning") or "")[:4000],
+    }
+
+
+def chat_tools(messages, tools, model=None, temperature=0.0, max_tokens=6000):
+    """One tool-calling turn. Returns (content, info) where info['message'] is the raw assistant message."""
+    model = model or config.CHAT_MODEL
+    t0 = time.time()
+    d = _post("/chat/completions", {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+                                    "temperature": temperature, "max_tokens": max_tokens,
+                                    "fallback_models": _fallbacks(model)})
+    msg = d["choices"][0]["message"]
+    usage = d.get("usage") or {}
+    return msg.get("content") or "", {
+        "model": d.get("model", model), "ms": int((time.time() - t0) * 1000), "message": msg,
+        "usage": {k: usage.get(k, 0) for k in ("prompt_tokens", "completion_tokens", "total_tokens")},
+        "cost": real_cost(d, model, usage), "route": (d.get("_caimex") or {}).get("x-caimex-route"),
+        "reasoning": (msg.get("reasoning_content") or msg.get("reasoning") or ""),
     }
 
 

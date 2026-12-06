@@ -5,7 +5,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config, checker
+from . import agent, config, checker
 from .index import INDEX
 
 
@@ -15,13 +15,19 @@ def load_practice():
     return items, labels
 
 
-def run(model=None, rerank=True, limit=None, workers=5):
+def run(model=None, rerank=True, limit=None, workers=5, mode="ask"):
     items, labels = load_practice()
     items = items[:limit] if limit else items
     t0 = time.time()
 
     def one(it):
-        r = checker.check(it["answer"], model=model, rerank=rerank, claims=[c["text"] for c in it["claims"]])
+        claims = [c["text"] for c in it["claims"]]
+        if mode == "agent":
+            r = agent.AgentRun(it["answer"], model=model, allow_questions=False, claims=claims).run()
+            if r is None:  # one retry on a failed run
+                r = agent.AgentRun(it["answer"], model=model, allow_questions=False, claims=claims).run()
+        else:
+            r = checker.check(it["answer"], model=model, rerank=rerank, claims=claims)
         return it, r
 
     with ThreadPoolExecutor(workers) as ex:
@@ -50,13 +56,15 @@ def run(model=None, rerank=True, limit=None, workers=5):
         b[0] += r["ok"]
         b[1] += 1
     return {"n": n, "accuracy": correct / n, "accuracy_with_ref": ref_ok / n, "by_type": by_type,
-            "seconds": round(time.time() - t0, 1), "cost": cost, "model": model or config.CHAT_MODEL, "rows": rows}
+            "seconds": round(time.time() - t0, 1), "cost": cost, "model": model or config.CHAT_MODEL, "mode": mode,
+            "rows": rows}
 
 
 if __name__ == "__main__":
     INDEX.load() or INDEX.build()
-    model = sys.argv[1] if len(sys.argv) > 1 else None
-    res = run(model=model)
+    model = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None
+    mode = sys.argv[2] if len(sys.argv) > 2 else "ask"
+    res = run(model=model, mode=mode)
     for r in res["rows"]:
         if not r["ok"] or not r["ref_ok"]:
             print(("WRONG " if not r["ok"] else "REF   "), r["claim_id"], r["gold"], r["pred"], r["error_type"],

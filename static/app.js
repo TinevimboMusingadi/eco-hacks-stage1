@@ -56,9 +56,19 @@ async function boot() {
 $("#run").addEventListener("click", runCheck);
 $("#answer").addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") runCheck(); });
 
+let MODE = "ask";
+document.querySelectorAll("#mode button").forEach((b) => b.addEventListener("click", () => {
+  MODE = b.dataset.mode;
+  document.querySelectorAll("#mode button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".agent-only").forEach((x) => x.classList.toggle("hidden", MODE !== "agent"));
+  $("#run").firstChild.textContent = MODE === "agent" ? "Run agent " : "Check claims ";
+}));
+
 async function runCheck() {
   const text = $("#answer").value.trim();
   if (!text) return;
+  if (MODE === "agent") return runAgent(text);
+  $("#agent-panel").classList.add("hidden");
   $("#run").disabled = true;
   $("#result").classList.add("hidden");
   $("#loading").classList.remove("hidden");
@@ -103,6 +113,7 @@ function renderResult(res) {
     if (t.step === "retrieve") d = `${t.detail.embed_model} ${t.detail.embed_ms}ms · ${t.detail.rerank_model || "no rerank"} ${t.detail.rerank_ms}ms`;
     if (t.step === "verify") d = `${t.detail.model} · ${t.detail.tokens} tok · ${money(t.detail.cost)}`;
     if (t.step === "guard") d = t.detail.log.length + " note(s)";
+    if (t.step === "agent") d = `${t.detail.model} · ${t.detail.tokens} tok · ${money(t.detail.cost)} · ${t.detail.questions.length} question(s)`;
     return `<div class="step" data-i="${i}"><div class="t">${i + 1} · ${esc(t.label)}</div><div class="ms">${ms(t.ms)}</div><div class="sbar"><i style="width:${(100 * t.ms) / maxMs}%"></i></div><div class="d">${esc(d)}</div></div>`;
   }).join("");
   $("#pipeline").onclick = (e) => { const st = e.target.closest(".step"); if (st) openTrace(res.trace[st.dataset.i]); };
@@ -120,17 +131,17 @@ function renderClaim(c) {
     const a = c.amendment;
     diff = `<div class="diff">${a.id} · from ${esc(a.effective_text)}: <del>${esc(a.old)}</del> → <ins>${esc(a.new)}</ins></div>`;
   }
-  const hits = c.hits.map((h) => `<tr class="${h.id === c.clause ? "hl" : ""}"><td class="mono">${h.id}${h.forced ? " ⚑" : ""}</td><td>${esc(h.text.slice(0, 110))}${h.text.length > 110 ? "…" : ""}</td><td class="mono">${h.dense.toFixed(3)}</td><td class="mono">${h.bm25.toFixed(2)}</td><td class="mono">${h.rerank != null ? `<span class="sbar2" style="width:${Math.max(2, h.rerank * 60)}px"></span>${h.rerank.toFixed(3)}` : "–"}</td></tr>`).join("");
+  const hits = c.hits.map((h) => `<tr class="${h.id === c.clause ? "hl" : ""}"><td class="mono"><a href="#" data-clause="${h.id}">${h.id}</a>${h.forced ? " ⚑" : ""}</td><td>${esc(h.text.slice(0, 110))}${h.text.length > 110 ? "…" : ""}</td><td class="mono">${h.dense.toFixed(3)}</td><td class="mono">${h.bm25.toFixed(2)}</td><td class="mono">${h.rerank != null ? `<span class="sbar2" style="width:${Math.max(2, h.rerank * 60)}px"></span>${h.rerank.toFixed(3)}` : "–"}</td></tr>`).join("");
   return `<div class="claim ${T ? "T" : "F"}" id="claim-${c.i}">
     <div><div class="verdict ${T ? "T" : "F"}">${T ? "✓ TRUE" : "✕ FALSE"}</div><div class="num">claim ${c.i}</div></div>
     <div>
       <div class="text">${esc(c.text)}</div>
-      <div>${c.clause ? `<span class="clause-ref">Clause ${esc(c.clause_label)}</span>` : `<span class="clause-ref">No clause supports this</span>`}${!T && c.error_type ? `<span class="etype">${esc(c.error_type.replace("_", " "))}</span>` : ""}${c.cited.length ? `<span class="etype">cites ${esc(c.cited.join(", "))}</span>` : ""}</div>
-      ${c.clause_text ? `<div class="evidence"><div class="pol">${esc(c.clause_policy)} · clause ${esc(c.clause)}</div>${esc(c.clause_text)}${diff}</div>` : ""}
+      <div>${c.clause ? `<button class="clause-ref" data-clause="${esc(c.clause)}" title="Open in the policy document">Clause ${esc(c.clause_label)} ↗</button>` : `<span class="clause-ref">No clause supports this</span>`}${!T && c.error_type ? `<span class="etype">${esc(c.error_type.replace("_", " "))}</span>` : ""}${c.cited.length ? `<span class="etype">cites ${esc(c.cited.join(", "))}</span>` : ""}</div>
+      ${c.clause_text ? `<div class="evidence"><div class="pol">${esc(c.clause_policy)} · clause ${esc(c.clause)} · <a href="#" data-clause="${esc(c.clause)}">open document</a></div>${esc(c.clause_text)}${diff}</div>` : ""}
       <div class="explain">${esc(c.explanation || "")}</div>
-      <details><summary>Behind the scenes · retrieval for this claim</summary>
-        <table><tr><th>clause</th><th>text</th><th>dense</th><th>bm25</th><th>rerank</th></tr>${hits}</table>
-        <div class="muted small" style="margin-top:6px">⚑ = forced in because the answer cited it. Highlighted row = clause the verdict rests on. ${c.pool.length} candidates pooled, top ${c.hits.length} sent to the verifier.</div>
+      <details><summary>Behind the scenes · ${c.hits.length ? "retrieval for this claim" : "how this was decided"}</summary>
+        ${c.hits.length ? `<table><tr><th>clause</th><th>text</th><th>dense</th><th>bm25</th><th>rerank</th></tr>${hits}</table>
+        <div class="muted small" style="margin-top:6px">⚑ = forced in because the answer cited it. Highlighted row = clause the verdict rests on. ${c.pool.length} candidates pooled, top ${c.hits.length} sent to the verifier.</div>` : `<div class="muted small">Agent mode: this claim was researched by the agent's own tool calls — see the transcript above.</div>`}
       </details>
     </div></div>`;
 }
@@ -176,7 +187,7 @@ $("#clause-filter").addEventListener("input", renderClauses);
 function renderClauses() {
   const f = $("#clause-filter").value.toLowerCase();
   const list = STATE.clauses.filter((c) => (policyFilter == null || c.policy_num === policyFilter) && (!f || (c.id + " " + c.text + " " + c.policy).toLowerCase().includes(f)));
-  $("#clause-list").innerHTML = list.map((c) => `<div class="clause-row"><div class="id">${c.id}</div><div><div class="pol">${esc(c.policy)} · ${esc(c.heading)}${c.amendment ? `<span class="badge-amd">${c.amendment.id}</span>` : ""}</div>${esc(c.text)}${c.amendment ? `<div class="diff">was: ${esc(c.original)}</div>` : ""}</div></div>`).join("") || `<div class="muted">No clauses match.</div>`;
+  $("#clause-list").innerHTML = list.map((c) => `<div class="clause-row"><div class="id"><a href="#" data-clause="${c.id}">${c.id}</a></div><div><div class="pol">${esc(c.policy)} · ${esc(c.heading)}${c.amendment ? `<span class="badge-amd">${c.amendment.id}</span>` : ""}</div>${esc(c.text)}${c.amendment ? `<div class="diff">was: ${esc(c.original)}</div>` : ""}</div></div>`).join("") || `<div class="muted">No clauses match.</div>`;
 }
 $("#reindex").addEventListener("click", async (e) => {
   e.target.disabled = true; e.target.textContent = "Rebuilding…";
@@ -193,18 +204,19 @@ async function drawMap() {
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const sx = (x) => pad + ((x - x0) / (x1 - x0)) * (W - 2 * pad), sy = (y) => H - pad - ((y - y0) / (y1 - y0)) * (H - 2 * pad);
   ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = "#1a1a1d";
+  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--white").trim(), light = document.documentElement.dataset.theme === "light";
+  ctx.strokeStyle = light ? "#e6e6ea" : "#1a1a1d";
   for (let i = 0; i <= 10; i++) { ctx.beginPath(); ctx.moveTo((i * W) / 10, 0); ctx.lineTo((i * W) / 10, H); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, (i * H) / 10); ctx.lineTo(W, (i * H) / 10); ctx.stroke(); }
-  const shade = (n) => { const v = n === 99 ? 255 : 90 + ((n * 37) % 150); return `rgb(${v},${v},${v + 4})`; };
+  const shade = (n) => { let v = n === 99 ? 255 : 90 + ((n * 37) % 150); if (light) v = 230 - v * 0.85; return `rgb(${v},${v},${v + 4})`; };
   // policy centroids labels
   const groups = {};
   MAP.points.forEach((p) => { (groups[p.policy_num] ||= []).push(p); });
   MAP.points.forEach((p) => {
     p.px = sx(p.x); p.py = sy(p.y);
     ctx.beginPath(); ctx.arc(p.px, p.py, p.policy_num === 99 ? 3 : 4, 0, 7); ctx.fillStyle = shade(p.policy_num); ctx.fill();
-    if (p.amended) { ctx.beginPath(); ctx.arc(p.px, p.py, 8, 0, 7); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2; ctx.stroke(); }
+    if (p.amended) { ctx.beginPath(); ctx.arc(p.px, p.py, 8, 0, 7); ctx.strokeStyle = ink; ctx.lineWidth = 1.2; ctx.stroke(); }
   });
-  ctx.font = "10px ui-monospace, monospace"; ctx.fillStyle = "#8a8d94";
+  ctx.font = "10px ui-monospace, monospace"; ctx.fillStyle = light ? "#55585f" : "#8a8d94";
   Object.entries(groups).forEach(([n, ps]) => {
     const cx = ps.reduce((a, p) => a + p.px, 0) / ps.length, cy = ps.reduce((a, p) => a + p.py, 0) / ps.length;
     const pol = STATE.policies.find((x) => x.num === +n);
@@ -227,8 +239,7 @@ async function drawMap() {
   cv.onmouseleave = () => $("#tip").classList.add("hidden");
   cv.onclick = (e) => {
     const p = near(e); if (!p) return;
-    const c = STATE.byId[p.id];
-    openDrawer(`<h3>Clause ${esc(c.id)} · ${esc(c.policy)}</h3><div class="evidence">${esc(c.text)}${c.amendment ? `<div class="diff">${c.amendment.id}: <del>${esc(c.amendment.old)}</del> → <ins>${esc(c.amendment.new)}</ins></div>` : ""}</div><h3>Text embedded</h3><pre>${esc(c.embed_text)}</pre>`);
+    openDoc(p.id);
   };
 }
 
@@ -247,12 +258,13 @@ async function runSearch() {
 // ---------- eval ----------
 $("#eval-run").addEventListener("click", async () => {
   $("#eval-run").disabled = true;
-  await api("/api/eval?model=" + encodeURIComponent($("#model").value), { method: "POST" });
+  const em = document.querySelector("#eval-mode .on").dataset.mode;
+  await api(`/api/eval?mode=${em}&model=` + encodeURIComponent($("#model").value), { method: "POST" });
   pollEval();
 });
 async function pollEval() {
   const s = await api("/api/eval");
-  if (s.running) { $("#eval-out").innerHTML = `<div class="loading"><div class="bar"></div>running 85 claims through the full pipeline…</div>`; return setTimeout(pollEval, 1500); }
+  if (s.running) { $("#eval-out").innerHTML = `<div class="loading"><div class="bar"></div>running all 84 practice claims through the ${document.querySelector("#eval-mode .on").dataset.mode} pipeline…</div>`; return setTimeout(pollEval, 1500); }
   $("#eval-run").disabled = false;
   if (s.error) return ($("#eval-out").innerHTML = `<div>Error: ${esc(s.error)}</div>`);
   if (s.result) renderEval(s.result);
@@ -262,7 +274,7 @@ function renderEval(r) {
     <div><div class="n">${(100 * r.accuracy).toFixed(1)}%</div><div class="l">verdict accuracy</div></div>
     <div><div class="n">${(100 * r.accuracy_with_ref).toFixed(1)}%</div><div class="l">verdict + correct clause</div></div>
     <div><div class="n">${r.seconds}s</div><div class="l">wall time (5 parallel)</div></div>
-    <div><div class="n">${money(r.cost)}</div><div class="l">cost · ${esc(r.model)}</div></div></div>
+    <div><div class="n">${money(r.cost)}</div><div class="l">cost · ${esc(r.model)} · ${esc(r.mode || "ask")} mode</div></div></div>
     <table><tr><th>category</th><th>correct</th><th>total</th><th></th></tr>${Object.entries(r.by_type).map(([k, [a, b]]) => `<tr><td>${esc(k)}</td><td class="mono">${a}</td><td class="mono">${b}</td><td><span class="sbar2" style="width:${(200 * a) / b}px"></span>${((100 * a) / b).toFixed(0)}%</td></tr>`).join("")}</table>
     <h3 style="margin-top:20px">Per claim</h3>
     <table><tr><th>id</th><th>claim</th><th>gold</th><th>pred</th><th>gold refs</th><th>pred clause</th><th>type</th></tr>
@@ -272,13 +284,154 @@ function renderEval(r) {
 // ---------- history ----------
 async function loadHistory() {
   const h = await api("/api/history");
-  $("#history").innerHTML = h.map((r) => `<div class="hist" data-id="${r.id}"><span class="mono">#${r.id}</span><span class="muted">${new Date(r.ts * 1000).toLocaleString()}</span><span>${esc(r.input)}</span><span class="mono muted">${esc(r.model)} · ${r.kind}</span><span class="mono">${r.kind === "check" ? `${r.summary.true}✓ ${r.summary.false}✕` : (100 * r.summary.accuracy).toFixed(1) + "%"}</span></div>`).join("") || `<div class="muted">No runs yet.</div>`;
+  $("#history").innerHTML = h.map((r) => `<div class="hist" data-id="${r.id}"><span class="mono">#${r.id}</span><span class="muted">${new Date(r.ts * 1000).toLocaleString()}</span><span>${esc(r.input)}</span><span class="mono muted">${esc(r.model)} · ${r.kind}</span><span class="mono">${r.kind !== "eval" ? `${r.summary.true}✓ ${r.summary.false}✕` : (100 * r.summary.accuracy).toFixed(1) + "%"}</span></div>`).join("") || `<div class="muted">No runs yet.</div>`;
   $("#history").onclick = async (e) => {
     const row = e.target.closest(".hist"); if (!row) return;
     const r = await api("/api/history/" + row.dataset.id);
-    if (r.kind === "check") { $("#answer").value = r.input; showTab("check"); renderResult(r.result); }
+    if (r.kind === "check" || r.kind === "agent") {
+      $("#answer").value = r.input; showTab("check");
+      if (r.kind === "agent" && r.result.events) { resetAgentLog("replay"); r.result.events.forEach((e) => onAgentEvent(e, null, true)); }
+      else $("#agent-panel").classList.add("hidden");
+      renderResult(r.result);
+    }
     else { showTab("eval"); renderEval(r.result); }
   };
 }
 
 boot();
+
+// ---------- segmented controls (eval) ----------
+document.querySelectorAll("#eval-mode button").forEach((b) => b.addEventListener("click", () =>
+  document.querySelectorAll("#eval-mode button").forEach((x) => x.classList.toggle("on", x === b))));
+
+// ---------- theme ----------
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem("hh-theme", t);
+  $("#theme").textContent = t === "light" ? "☾ Dark" : "☀ Light";
+  if ($("#tab-index").classList.contains("active")) drawMap();
+}
+$("#theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light"));
+setTheme(localStorage.getItem("hh-theme") || "dark");
+
+// ---------- document viewer ----------
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-clause]");
+  if (!a) return;
+  e.preventDefault();
+  openDoc(a.dataset.clause);
+});
+function openDoc(id) {
+  const c = STATE.byId[id];
+  if (!c) return;
+  const pol = STATE.policies.find((p) => p.num === c.policy_num);
+  const clauses = STATE.clauses.filter((x) => x.policy_num === c.policy_num);
+  const nav = STATE.policies.map((p) => `<button class="pill ${p.num === c.policy_num ? "on" : ""}" data-clause="${p.num}.1">${p.num} · ${esc(p.code)}</button>`).join("") + `<button class="pill ${c.policy_num === 99 ? "on" : ""}" data-clause="A1">AMD</button>`;
+  const body = clauses.map((x) => {
+    const a = x.amendment;
+    const am = a && a.in_force ? `<div class="diff">${a.id} · from ${esc(a.effective_text)}: <del>${esc(a.old)}</del> → <ins>${esc(a.new)}</ins> · <a href="#" data-clause="${a.id}">register entry</a></div>` : "";
+    const link = x.policy_num === 99 ? (() => { const am2 = STATE.amendments.find((q) => q.id === x.id); return am2 ? ` <a href="#" data-clause="${am2.clause}">→ clause ${am2.clause}</a>` : ""; })() : "";
+    return `<div class="dc ${x.id === id ? "target" : ""}" id="doc-${x.id.replace(".", "-")}"><div class="id">${x.id}</div><div>${x.heading && x.heading !== "Policy statement" ? `<div class="muted small">${esc(x.heading)}</div>` : ""}${esc(x.text)}${link}${am}</div></div>`;
+  }).join("");
+  openDrawer(`<div class="doc"><div class="docnav">${nav}</div><h2>${esc(pol ? pol.title : "Amendments Register 2026")}</h2>
+    <div class="meta">${esc(pol ? pol.meta : "Where a policy and this register differ, this register prevails.")} · amended wording shown</div>${body}</div>`);
+  setTimeout(() => document.getElementById("doc-" + id.replace(".", "-"))?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+}
+
+// ---------- agent mode ----------
+const ICON = { search_policies: "⌕", get_clause: "§", read_policy: "▤", check_claim_rules: "⚖", ask_user: "?", thinking: "…", message: "›", claims: "≡", submitted: "✓", error: "!", result: "◼" };
+let AGENT = null, clockT = null;
+function resetAgentLog(status) {
+  $("#agent-panel").classList.remove("hidden");
+  $("#agent-log").innerHTML = "";
+  $("#agent-status").textContent = status || "";
+  $("#agent-clock").textContent = "";
+}
+function evRow(e, icon, html, cls = "") {
+  const d = document.createElement("div");
+  d.className = "ev " + cls;
+  d.dataset.id = e.id || "";
+  d.innerHTML = `<div class="ts">${(e.t ?? 0).toFixed(1)}s</div><div class="ic">${icon}</div><div>${html}</div>`;
+  $("#agent-log").appendChild(d);
+  d.scrollIntoView({ block: "nearest" });
+  return d;
+}
+const cidLinks = (ids) => ids.map((i) => `<button class="cid" data-clause="${esc(i)}">${esc(i)}</button>`).join("");
+function argText(name, a) {
+  if (name === "search_policies") return `“${esc(a.query)}”${a.k ? ` k=${a.k}` : ""}`;
+  if (name === "get_clause") return esc(a.clause_id);
+  if (name === "read_policy") return esc(a.policy);
+  if (name === "check_claim_rules") return `sentence ${a.sentence} vs clause ${esc(a.clause_id)}`;
+  return esc(JSON.stringify(a));
+}
+function resultHtml(name, r) {
+  if (r.error) return `<div class="res">error: ${esc(r.error)}</div>`;
+  if (name === "search_policies") return `<div class="res">${cidLinks(r.hits.map((h) => h.id))} ${esc(r.hits[0]?.text.slice(0, 90) || "")}…</div>`;
+  if (name === "get_clause") return `<div class="res">${cidLinks([r.id])}${esc(r.text.slice(0, 140))}${r.amended ? ` <i>(amended ${esc(r.amended.split(":")[0])})</i>` : ""}</div>`;
+  if (name === "read_policy") return `<div class="res">${r.clauses.length} clauses read · ${cidLinks(r.clauses.slice(0, 14).map((c) => c.id))}</div>`;
+  if (name === "check_claim_rules") return `<div class="res">${r.issues.length ? r.issues.map((i) => `<div class="issue">${esc(i)}</div>`).join("") : "no rule issues"}${r.amendment ? `<div class="issue">${esc(r.amendment)}</div>` : ""}</div>`;
+  if (name === "ask_user") return `<div class="res">answer: ${esc(r.answer)}</div>`;
+  return `<div class="res">${esc(JSON.stringify(r).slice(0, 200))}</div>`;
+}
+function onAgentEvent(e, run, replay) {
+  if (e.type === "claims") evRow(e, ICON.claims, `<span class="tool">split</span> <span class="args">${e.claims.length} sentence(s) → handed to the agent</span>`);
+  else if (e.type === "thinking") { const d = evRow(e, ICON.thinking, `<div class="think" title="click to expand">${esc(e.text)}</div>`); d.querySelector(".think").onclick = (x) => x.target.classList.toggle("open"); }
+  else if (e.type === "message") evRow(e, ICON.message, `<span class="args">${esc(e.text)}</span>`);
+  else if (e.type === "tool_call" && e.name !== "ask_user") evRow(e, ICON[e.name] || "•", `<span class="tool">${esc(e.name)}</span> <span class="args">${argText(e.name, e.args)}</span>`, replay ? "" : "running");
+  else if (e.type === "tool_result") {
+    const row = [...document.querySelectorAll("#agent-log .ev")].find((x) => x.dataset.id === e.id);
+    if (row) { row.classList.remove("running"); row.lastElementChild.insertAdjacentHTML("beforeend", resultHtml(e.name, e.result) + `<span class="muted small mono"> ${e.ms}ms</span>`); }
+  } else if (e.type === "question") {
+    const d = evRow(e, ICON.ask_user, `<div class="qcard" id="qc-${e.id}"><div class="q">${esc(e.question)}</div>
+      ${e.sentence ? `<div class="muted small" style="margin-bottom:8px">about sentence ${e.sentence}</div>` : ""}
+      <div class="opts">${(e.options || []).map((o) => `<button>${esc(o)}</button>`).join("")}</div>
+      <div class="row gap"><input placeholder="…or type your answer"><button class="primary">Answer</button><button class="ghost">Skip</button></div></div>`);
+    const card = d.querySelector(".qcard");
+    if (replay || !run) { card.classList.add("answered"); card.querySelectorAll("button,input").forEach((x) => (x.disabled = true)); return; }
+    $("#agent-status").textContent = "· waiting for your answer";
+    const send = async (ans) => {
+      card.classList.add("answered"); card.querySelectorAll("button,input").forEach((x) => (x.disabled = true));
+      $("#agent-status").textContent = "· working";
+      await api(`/api/agent/${run}/answer`, { method: "POST", body: JSON.stringify({ answer: ans }) });
+    };
+    card.querySelectorAll(".opts button").forEach((b) => (b.onclick = () => send(b.textContent)));
+    const inp = card.querySelector("input");
+    card.querySelector(".primary").onclick = () => inp.value.trim() && send(inp.value.trim());
+    inp.onkeydown = (k) => { if (k.key === "Enter" && inp.value.trim()) send(inp.value.trim()); };
+    card.querySelector(".ghost").onclick = () => send("");
+    inp.focus();
+  } else if (e.type === "answer") {
+    const card = $("#qc-" + e.id);
+    if (card) card.insertAdjacentHTML("beforeend", `<div class="res" style="margin-top:8px">you answered: <b>${esc(e.answer)}</b></div>`);
+  } else if (e.type === "submitted") evRow(e, ICON.submitted, `<span class="tool">submit_verdicts</span> <span class="args">${e.n} verdicts → citation & amendment guards</span>`);
+  else if (e.type === "error") evRow(e, ICON.error, `<span class="tool">error</span> <span class="args">${esc(e.message)}</span>`);
+  else if (e.type === "result" && !replay) renderResult(e.result);
+}
+async function runAgent(text) {
+  $("#run").disabled = true;
+  $("#result").classList.add("hidden");
+  $("#loading").classList.add("hidden");
+  resetAgentLog("· working");
+  const t0 = Date.now();
+  clearInterval(clockT);
+  clockT = setInterval(() => ($("#agent-clock").textContent = ((Date.now() - t0) / 1000).toFixed(1) + "s"), 100);
+  try {
+    const { run_id } = await api("/api/agent/start", { method: "POST", body: JSON.stringify({ text, model: $("#model").value, allow_questions: $("#allow-q").checked }) });
+    AGENT = run_id;
+    await new Promise((resolve) => {
+      const es = new EventSource(`/api/agent/${run_id}/events`);
+      es.onmessage = (m) => {
+        const e = JSON.parse(m.data);
+        onAgentEvent(e, run_id, false);
+        if (e.type === "done") { es.close(); resolve(); }
+      };
+      es.onerror = () => { es.close(); resolve(); };
+    });
+    $("#agent-status").textContent = "· done";
+  } catch (e) {
+    $("#agent-status").textContent = "· error: " + e.message;
+  } finally {
+    clearInterval(clockT);
+    $("#run").disabled = false;
+  }
+}
