@@ -71,6 +71,26 @@ async function icon(Comp, color, px = 256) {
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.12, fill: { color: fill }, line: { color: fill === HEX.ink ? HEX.ink : HEX.sand, width: 1 }, objectName: name });
   const APP_URL = "https://hallucination-hunt-iyxk.onrender.com";
   const qr = "image/png;base64," + (await QR.toBuffer(APP_URL, { margin: 1, width: 700, color: { dark: "#141413", light: "#FFFFFF" } })).toString("base64");
+  const SHOTS = process.env.SHOTS || require("path").join(__dirname, "..", "screenshots");
+  // framed UI screenshot (16:9) with a clay label pill in its lower-left corner
+  const shot = (s, file, x, y, w, label) => {
+    const h = w * 1215 / 2160;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: x - 0.04, y: y - 0.04, w: w + 0.08, h: h + 0.08, rectRadius: 0.06, fill: { color: HEX.ink }, line: { color: HEX.stone, width: 0.75 }, objectName: "frame " + file });
+    s.addImage({ path: require("path").join(SHOTS, file), x, y, w, h, objectName: "screenshot " + file, altText: "Screenshot: " + label });
+    if (label) {
+      const lw = Math.min(w - 0.2, 0.24 + label.length * 0.062);
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: x + 0.1, y: y + h - 0.38, w: lw, h: 0.28, rectRadius: 0.06, fill: { color: HEX.clay }, line: { color: HEX.clay }, objectName: "label " + file });
+      s.addText(label, { isTextBox: true, margin: 0, x: x + 0.1, y: y + h - 0.38, w: lw, h: 0.28, fontSize: 10.5, bold: true, color: "FFFFFF", align: "center", valign: "middle", fontFace: "Calibri" });
+    }
+    return h;
+  };
+  // big shot left + two stacked shots right
+  const trio = (s, big, bigLabel, a, aLabel, b, bLabel, caption) => {
+    const bh = shot(s, big, 0.6, 1.38, 5.5, bigLabel);
+    shot(s, a, 6.3, 1.38, 3.1, aLabel);
+    shot(s, b, 6.3, 1.38 + 3.1 * 1215 / 2160 + 0.16, 3.1, bLabel);
+    s.addText(caption, { isTextBox: true, margin: 0, x: 0.6, y: 1.38 + bh + 0.14, w: 5.5, h: 0.5, fontSize: 11.5, color: HEX.slate, valign: "top", fontFace: "Calibri" });
+  };
   const T = (s, text, o) => s.addText(text, { isTextBox: true, margin: 0, fontFace: "Calibri", color: HEX.ink, ...o });
 
   // ---------- 1. Title ----------
@@ -176,6 +196,14 @@ async function icon(Comp, color, px = 256) {
     });
   s.addNotes("Fast check is a fixed pipeline. Retrieval narrows 194 clauses to the 6 most relevant per claim, one model call decides every claim at once, and plain code catches wrong citations and old values the model might miss.");
 
+
+  // ---------- Fast check in the app (screens) ----------
+  s = pres.addSlide({ masterName: "Content", sectionTitle: "Solution" });
+  s.addText("Fast check in the app: paste, check, read the proof", { placeholder: "title" });
+  trio(s, "01_fast_results.jpg", "2 · every claim marked, with time & cost", "00_home.jpg", "1 · paste any answer", "02_fast_cards.jpg", "3 · clause, evidence, scores",
+    "Struck-through = FALSE, underlined = TRUE. The four-step timeline shows exactly where the 18 s and the $0.001 went.");
+  s.addNotes("This is the real app. Paste an answer and press Ctrl+Enter. Every claim is marked inline, the timeline shows each step's time and cost, and every card gives the clause, the amendment change and the retrieval scores.");
+
   // ---------- 6. Deep check ----------
   s = pres.addSlide({ masterName: "Content", sectionTitle: "Solution" });
   s.addText([{ text: "Deep check: an agent that researches,", options: { breakLine: true } }, { text: "and asks when you may be wrong" }], { placeholder: "title" });
@@ -199,6 +227,14 @@ async function icon(Comp, color, px = 256) {
   });
   T(s, "Your answer goes into the explanation. The verdict still follows the current policy.", { x: 5.05, y: 4.25, w: 4.1, h: 0.42, fontSize: 10.5, color: HEX.slate, valign: "top" });
   s.addNotes("Deep check hands DeepSeek six tools. It searches as many times as it needs, runs our rule checks as a tool, and when a fact looks misremembered it asks the user, live in the UI, like a colleague would.");
+
+
+  // ---------- Deep check live (screens) ----------
+  s = pres.addSlide({ masterName: "Content", sectionTitle: "Solution" });
+  s.addText("Deep check, live: watch it think, and it asks you", { placeholder: "title" });
+  trio(s, "05_deep_board.jpg", "phases · claim board · thought & action log", "06_deep_question.jpg", "it asks about old values", "07_deep_done.jpg", "done: 5 turns, 15 tool calls",
+    "The stepper moves Plan → Research → Rule check → Ask you → Decide → Guards while each claim card fills in.");
+  s.addNotes("Here the agent is mid-run: it has searched, read clauses and run our rule checks, then paused to ask whether the user used an older version of the policy. After the answer it submits, and the same guards as fast check run.");
 
   // ---------- 7. Why deep costs more ----------
   pres.addSection({ title: "Trade-off" });
@@ -315,6 +351,21 @@ async function icon(Comp, color, px = 256) {
       T(s, b, { x: x + 1.0, y: y + 0.6, w: 3.1, h: 0.8, fontSize: 11.5, color: HEX.slate, valign: "top" });
     });
   s.addNotes("Trust comes from transparency. Judges can open any step, any clause and any past run. Show the Index tab embedding map if there's time.");
+
+
+  // ---------- Under the hood (screens) ----------
+  s = pres.addSlide({ masterName: "Content", sectionTitle: "Proof" });
+  s.addText("Under the hood: the exact prompt, and the source", { placeholder: "title" });
+  trio(s, "03_trace.jpg", "click any step: prompt, reasoning, raw JSON", "04_document.jpg", "click any clause: the full policy", "11_light.jpg", "light mode for projectors",
+    "No black box: judges can read what DeepSeek was sent and why it decided, then jump to the clause itself.");
+  s.addNotes("Click any pipeline step to see the exact prompt sent to CAIMEX, the model's reasoning and its raw JSON. Click any clause number to open the full policy at that clause. There is also a light theme for projectors.");
+
+  // ---------- Explore the evidence (screens) ----------
+  s = pres.addSlide({ masterName: "Content", sectionTitle: "Proof" });
+  s.addText("Explore the evidence: index, search and eval", { placeholder: "title" });
+  trio(s, "08_index.jpg", "embedding map + amendments applied", "09_search.jpg", "search: dense · BM25 · rerank", "10_eval.jpg", "eval tab: 100% live",
+    "Every clause embedded with bge-m3 and stored in SQLite. The 12 amendments are applied before anything is checked.");
+  s.addNotes("The Index tab shows the clause embeddings and the amendments as applied. Search shows the same retriever the checker uses, with every score. The Eval tab reruns the 84 labelled claims live: 100 percent.");
 
   // ---------- 10. Close ----------
   pres.addSection({ title: "Close" });
