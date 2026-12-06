@@ -1,0 +1,99 @@
+"""Thin CAIMEX client: chat, embeddings, rerank. Every call returns usage + latency for the trace."""
+import json
+import re
+import time
+
+import httpx
+
+from . import config
+
+_client = httpx.Client(timeout=120)
+
+
+def _headers():
+    return {"Authorization": f"Bearer {config.CAIMEX_API_KEY}", "Content-Type": "application/json"}
+
+
+def _post(path, payload, retries=3):
+    last = None
+    for attempt in range(retries):
+        try:
+            r = _client.post(f"{config.CAIMEX_BASE_URL}{path}", headers=_headers(), json=payload)
+            if r.status_code >= 500 or r.status_code == 429:
+                last = RuntimeError(f"{r.status_code}: {r.text[:300]}")
+                time.sleep(0.8 * (attempt + 1))
+                continue
+            if r.status_code >= 400:
+                raise RuntimeError(f"CAIMEX {path} {r.status_code}: {r.text[:500]}")
+            return r.json()
+        except httpx.HTTPError as e:
+            last = e
+            time.sleep(0.8 * (attempt + 1))
+    raise RuntimeError(f"CAIMEX {path} failed: {last}")
+
+
+def cost(model, usage):
+    pin, pout = config.PRICING.get(model, (0.5, 1.0))
+    return (usage.get("prompt_tokens", 0) * pin + usage.get("completion_tokens", 0) * pout) / 1e6
+
+
+def embed(texts, model=None):
+    model = model or config.EMBED_MODEL
+    t0 = time.time()
+    out = []
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    for i in range(0, len(texts), 64):
+        d = _post("/embeddings", {"model": model, "input": texts[i : i + 64]})
+        out += [x["embedding"] for x in sorted(d["data"], key=lambda x: x["index"])]
+        u = d.get("usage") or {}
+        usage["prompt_tokens"] += u.get("prompt_tokens", 0)
+    return out, {"model": model, "ms": int((time.time() - t0) * 1000), "usage": usage, "cost": cost(model, usage)}
+
+
+def rerank(query, documents, model=None):
+    model = model or config.RERANK_MODEL
+    t0 = time.time()
+    d = _post("/rerank", {"model": model, "query": query, "documents": documents})
+    scores = [0.0] * len(documents)
+    for r in d.get("results", []):
+        scores[r["index"]] = r["relevance_score"]
+    usage = d.get("usage") or {}
+    return scores, {"model": model, "ms": int((time.time() - t0) * 1000), "usage": usage, "cost": cost(model, usage)}
+
+
+def chat(messages, model=None, temperature=0.0, max_tokens=4000):
+    model = model or config.CHAT_MODEL
+    t0 = time.time()
+    d = _post(
+        "/chat/completions",
+        {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens},
+    )
+    msg = d["choices"][0]["message"]
+    usage = d.get("usage") or {}
+    return msg.get("content") or "", {
+        "model": d.get("model", model),
+        "ms": int((time.time() - t0) * 1000),
+        "usage": {k: usage.get(k, 0) for k in ("prompt_tokens", "completion_tokens", "total_tokens")},
+        "cost": cost(model, usage),
+        "reasoning": (msg.get("reasoning_content") or msg.get("reasoning") or "")[:4000],
+    }
+
+
+def parse_json(text):
+    """Pull the first JSON object/array out of a model reply."""
+    text = text.strip()
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m:
+        text = m.group(1).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    for open_c, close_c in (("{", "}"), ("[", "]")):
+        s, e = text.find(open_c), text.rfind(close_c)
+        if s != -1 and e > s:
+            try:
+                return json.loads(text[s : e + 1])
+            except json.JSONDecodeError:
+                continue
+    raise ValueError(f"Model did not return JSON: {text[:300]}")

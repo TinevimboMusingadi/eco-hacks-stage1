@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hallucination Hunt · Mopane University policy checker</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark">◐</span>
+    <div>
+      <div class="wordmark">HALLUCINATION HUNT</div>
+      <div class="sub">Mopane University policy claim checker · CAIMEX</div>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="check" class="active">Check</button>
+    <button data-tab="index">Index</button>
+    <button data-tab="search">Search</button>
+    <button data-tab="eval">Eval</button>
+    <button data-tab="history">History</button>
+  </nav>
+  <div class="status" id="status">connecting…</div>
+</header>
+
+<main>
+  <!-- CHECK -->
+  <section id="tab-check" class="tab active">
+    <div class="input-card">
+      <div class="row between">
+        <label class="eyebrow" for="answer">Paste an AI-written answer or a single sentence</label>
+        <div class="row gap">
+          <select id="sample"><option value="">Load a practice answer…</option></select>
+          <select id="model" title="Verifier model"></select>
+          <label class="toggle"><input type="checkbox" id="rerank" checked> rerank</label>
+        </div>
+      </div>
+      <textarea id="answer" rows="6" placeholder="e.g. Registration is only confirmed once 50% of the semester's tuition has been paid. Payment plans allow at most three instalments (Section 2.5)."></textarea>
+      <div class="row between">
+        <div class="chips" id="chips"></div>
+        <button id="run" class="primary">Check claims <kbd>Ctrl ↵</kbd></button>
+      </div>
+    </div>
+
+    <div id="result" class="hidden">
+      <div class="summary" id="summary"></div>
+      <div class="annotated" id="annotated"></div>
+      <div class="pipeline" id="pipeline"></div>
+      <div id="claims"></div>
+    </div>
+    <div id="loading" class="loading hidden"><div class="bar"></div><div id="loading-text">Splitting claims…</div></div>
+  </section>
+
+  <!-- INDEX -->
+  <section id="tab-index" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <div class="row between"><h3>Embedding map</h3><span class="muted small" id="map-meta"></span></div>
+        <canvas id="map" width="760" height="460"></canvas>
+        <div class="muted small">Each dot is one clause embedded with <span class="mono" id="emb-model"></span>, projected to 2-D with PCA. Ringed dots carry an amendment. Hover to inspect, click to open.</div>
+      </div>
+      <div class="card">
+        <div class="row between"><h3>Store</h3><button id="reindex" class="ghost">Rebuild index</button></div>
+        <div id="index-meta" class="kv"></div>
+        <h3>Amendments Register (applied)</h3>
+        <div id="amendments"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Clauses</h3><input id="clause-filter" placeholder="filter clauses… (e.g. 2.4, refund, Bursar)"></div>
+      <div class="row gap wrap" id="policy-pills"></div>
+      <div id="clause-list"></div>
+    </div>
+  </section>
+
+  <!-- SEARCH -->
+  <section id="tab-search" class="tab">
+    <div class="card">
+      <div class="row gap">
+        <input id="q" placeholder="Search the policies semantically… e.g. how long is CCTV kept" style="flex:1">
+        <button id="qgo" class="primary">Search</button>
+      </div>
+      <div class="muted small">Same retriever the checker uses: bge-m3 dense + BM25 → reciprocal-rank fusion → bge-reranker-v2-m3.</div>
+    </div>
+    <div id="search-results"></div>
+  </section>
+
+  <!-- EVAL -->
+  <section id="tab-eval" class="tab">
+    <div class="card">
+      <div class="row between">
+        <div><h3>Practice set evaluation</h3><div class="muted small">20 answers · 85 labelled claims. Uses the provided claim splits and the selected model.</div></div>
+        <button id="eval-run" class="primary">Run evaluation</button>
+      </div>
+      <div id="eval-out"></div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="tab-history" class="tab">
+    <div class="card"><h3>Stored runs</h3><div class="muted small">Every check is saved to SQLite (data/store.db) with its full trace.</div><div id="history"></div></div>
+  </section>
+</main>
+
+<div id="drawer" class="drawer hidden"><div class="drawer-inner" id="drawer-inner"></div></div>
+<div id="tip" class="tip hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
