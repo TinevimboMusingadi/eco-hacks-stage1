@@ -1,7 +1,8 @@
 # Context for coding agents (and humans) working on this repo locally
 
 This file explains how to run and change **Hallucination Hunt** on a laptop. Read it before editing.
-`CLAUDE.md` points here.
+`CLAUDE.md` points here. For the full design (models, CAIMEX calls, retrieval, guards, schema, costs) see
+[`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md).
 
 ## What this is
 A CAIMEX-powered checker for the Stage 1 Tertiary challenge. It reads an AI-written answer about Mopane University

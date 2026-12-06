@@ -37,6 +37,9 @@ Pitch deck (16 slides): [`docs/Hallucination_Hunt_pitch.pptx`](docs/Hallucinatio
 git-ignored `.env`, and open the app. More detail, including how the agent's live events work, is in
 [`AGENTS.md`](AGENTS.md).
 
+**Full system design** (models, embeddings, every CAIMEX API call, retrieval maths, agent loop, SSE, schema, eval,
+costs, deployment): [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md).
+
 Manual:
 
 ```bash
@@ -177,6 +180,7 @@ app/evaluate.py  practice-set scorer (ask | agent)
 app/server.py    FastAPI + SSE + static UI
 static/          index.html, style.css (dark + light), app.js (vanilla JS)
 data/            challenge pack: policies_text/, PDF, practice items & labels, CHALLENGE.md
+docs/SYSTEM_DESIGN.md  full system design document
 docs/DEMO.md     6-minute demo script
 ```
 
