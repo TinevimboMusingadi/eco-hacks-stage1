@@ -3,6 +3,7 @@ const React = require("react");
 const ReactDOMServer = require("react-dom/server");
 const sharp = require("sharp");
 const fi = require("react-icons/fi");
+const QR = require("qrcode");
 const { applyTheme } = require("/root/.claude/skills/synced/bda7815d-c59c-4ec2-99ae-9653da3984b7_8669b283-5295-4a76-9942-416583367ffa/pptx/scripts/apply_theme.js");
 
 const N = JSON.parse(process.env.NUMS || "{}");
@@ -37,11 +38,18 @@ async function icon(Comp, color, px = 256) {
     ],
   });
   pres.defineSlideMaster({
+    title: "Dark close", background: { color: HEX.ink },
+    objects: [
+      { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 1.45, w: 5.9, h: 1.6, fontSize: 34, bold: true, color: C.background2, align: "left", valign: "bottom", margin: 0 }, text: "" } },
+      { placeholder: { options: { name: "body", type: "body", x: 0.6, y: 3.2, w: 5.9, h: 0.8, fontSize: 16, color: C.accent4, align: "left", valign: "top", margin: 0 }, text: "" } },
+    ],
+  });
+  pres.defineSlideMaster({
     title: "Content", background: { color: HEX.paper },
     margin: [0.5, 0.5, 0.5, 0.5],
     objects: [
       { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.32, w: 8.8, h: 0.95, fontSize: 28, bold: true, color: C.text1, align: "left", valign: "middle", margin: 0 }, text: "" } },
-      { text: { text: "Hallucination Hunt · built on CAIMEX", options: { x: 0.6, y: 5.22, w: 5, h: 0.25, fontSize: 10, color: HEX.stone, margin: 0 } } },
+      { text: { text: "Swimming Elephants · Hallucination Hunt · powered by CAIMEX", options: { x: 0.6, y: 5.22, w: 5, h: 0.25, fontSize: 10, color: HEX.stone, margin: 0 } } },
     ],
     slideNumber: { x: 9.0, y: 5.22, w: 0.4, h: 0.25, fontSize: 10, color: HEX.stone, align: "right" },
   });
@@ -61,6 +69,8 @@ async function icon(Comp, color, px = 256) {
   };
   const card = (s, x, y, w, h, fill = "FFFFFF", name = "card") =>
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.12, fill: { color: fill }, line: { color: fill === HEX.ink ? HEX.ink : HEX.sand, width: 1 }, objectName: name });
+  const APP_URL = "https://hallucination-hunt-iyxk.onrender.com";
+  const qr = "image/png;base64," + (await QR.toBuffer(APP_URL, { margin: 1, width: 700, color: { dark: "#141413", light: "#FFFFFF" } })).toString("base64");
   const T = (s, text, o) => s.addText(text, { isTextBox: true, margin: 0, fontFace: "Calibri", color: HEX.ink, ...o });
 
   // ---------- 1. Title ----------
@@ -69,8 +79,12 @@ async function icon(Comp, color, px = 256) {
   s.addText("Hallucination Hunt", { placeholder: "title" });
   s.addText("Every claim an AI makes about university policy, checked against the rule actually in force", { placeholder: "body" });
   s.addImage({ data: I.burst, x: 0.6, y: 0.65, w: 0.7, h: 0.7, objectName: "logo mark", altText: "logo mark" });
-  T(s, "Stage 1 · Tertiary  ·  Mopane University policies  ·  powered by CAIMEX", { x: 0.6, y: 4.75, w: 8.5, h: 0.3, fontSize: 12, color: HEX.stone });
-  s.addNotes("Open with the promise: paste any AI-written answer, get every claim marked TRUE or FALSE with the clause that proves it.");
+  T(s, "Team Swimming Elephants", { x: 0.6, y: 4.2, w: 6.5, h: 0.35, fontSize: 18, bold: true, color: HEX.clay, fontFace: "Cambria" });
+  T(s, "Tinevimbo Musingadi · Student @ HIT  ·  Stage 1 Tertiary  ·  powered by CAIMEX", { x: 0.6, y: 4.62, w: 7.0, h: 0.3, fontSize: 12, color: HEX.stone });
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.15, y: 3.55, w: 1.3, h: 1.62, rectRadius: 0.08, fill: { color: "FFFFFF" }, line: { color: "FFFFFF" }, objectName: "qr card" });
+  s.addImage({ data: qr, x: 8.25, y: 3.65, w: 1.1, h: 1.1, objectName: "QR code to live app", altText: "QR code linking to " + APP_URL });
+  T(s, "scan to try it", { x: 8.15, y: 4.8, w: 1.3, h: 0.25, fontSize: 10, color: HEX.ink, align: "center" });
+  s.addNotes("Introduce yourself: Tinevimbo Musingadi, student at HIT, team Swimming Elephants. Point at the QR code: judges can try it on their phones right now. Then the promise: paste any AI-written answer, get every claim marked TRUE or FALSE with the clause that proves it.");
 
   // ---------- 2. Problem ----------
   pres.addSection({ title: "Problem" });
@@ -215,7 +229,37 @@ async function icon(Comp, color, px = 256) {
     { x: 5.55, y: 4.42, w: 3.85, h: 0.6, fontSize: 11.5, color: HEX.ink });
   s.addNotes("This is the honest trade-off. Both modes are accurate. Deep check costs about twice as much and takes about three times as long, because it loops: search, read, check, sometimes ask. You pay for transparency and conversation, not for accuracy.");
 
-  // ---------- 8. Results ----------
+
+  // ---------- How we tested ----------
+  s = pres.addSlide({ masterName: "Content", sectionTitle: "Proof" });
+  s.addText([{ text: "How we tested:", options: { breakLine: true } }, { text: "official labels, end to end, in both modes" }], { placeholder: "title" });
+  [["1", "The data", "20 practice answers with 84 hand-labelled claims (49 true, 35 false) from the challenge pack."],
+   ["2", "The run", "Every answer goes through the same live pipeline as the UI, five at a time, in each mode."],
+   ["3", "The bar", "The verdict must match, and the cited clause must be an accepted one (e.g. 14.9 or A12)."],
+   ["4", "The rule", "Fix generally, never per item. Two misses on run 1 were extra words like “only”; one general rule fixed both."]]
+    .forEach(([n, h, b], i) => {
+      const y = 1.45 + i * 0.9;
+      s.addShape(pres.shapes.OVAL, { x: 0.6, y, w: 0.42, h: 0.42, fill: { color: HEX.clay }, line: { color: HEX.clay }, objectName: "step " + n });
+      T(s, n, { x: 0.6, y, w: 0.42, h: 0.42, fontSize: 14, bold: true, color: "FFFFFF", align: "center", valign: "middle" });
+      T(s, h, { x: 1.2, y: y - 0.03, w: 3.5, h: 0.3, fontSize: 14, bold: true, fontFace: "Cambria" });
+      T(s, b, { x: 1.2, y: y + 0.27, w: 3.55, h: 0.55, fontSize: 11, color: HEX.slate, valign: "top" });
+    });
+  const hd = (t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: HEX.ink }, fontSize: 11 } });
+  const rowsT = [
+    ["Run 1 · fast · deepseek-v4-flash", "98.8%", "83 / 84"],
+    ["Run 1 · fast · glm-5.3-flash", "98.8%", "83 / 84"],
+    ["Run 2 · fast (general rule added)", "100%", "84 / 84"],
+    ["Run 2 · deep (agent, no questions)", "100%", "84 / 84"],
+    ["Provider outage (mistral down)", "pass", "auto fallback"],
+    ["Free-form judge-style paragraph", "pass", "6 / 6 claims"],
+  ];
+  s.addTable([[hd("Test"), hd("Score"), hd("Detail")], ...rowsT.map((r, i) => r.map((c, j) => ({ text: c, options: {
+      fontSize: 11, color: j === 1 && (c === "100%" || c === "pass") ? HEX.clay : HEX.ink, bold: j === 1, fill: { color: i % 2 ? HEX.paper : "FFFFFF" } } })))],
+    { x: 5.0, y: 1.45, w: 4.4, colW: [2.55, 0.75, 1.1], rowH: 0.42, border: { type: "solid", color: HEX.sand, pt: 0.75 }, fontFace: "Calibri", valign: "middle", margin: [0, 0.08, 0, 0.08], objectName: "test log table" });
+  T(s, "Scored by app/evaluate.py · rerun live from the Eval tab", { x: 5.0, y: 4.55, w: 4.4, h: 0.3, fontSize: 10.5, color: HEX.slate });
+  s.addNotes("This is how we know it works. We used the official labelled practice set and ran it end to end through the real pipeline. A claim only counts if the verdict and the clause are both right. The first run scored 98.8 percent; the two misses were claims with an extra qualifier, so we added one general rule rather than patching those items. Then both modes hit 100 percent. We also tested a provider outage and free-form paragraphs.");
+
+  // ---------- Results ----------
   pres.addSection({ title: "Proof" });
   s = pres.addSlide({ masterName: "Content", sectionTitle: "Proof" });
   s.addText("100% on all 84 practice claims, in both modes", { placeholder: "title" });
@@ -232,7 +276,31 @@ async function icon(Comp, color, px = 256) {
     { x: 0.6, y: 4.3, w: 8.8, h: 0.55, fontSize: 11, color: HEX.slate, paraSpaceBefore: 2 });
   s.addNotes("Proof, not promises. Both modes score 100 percent on verdicts and on citing the right clause. The judges can rerun this live from the Eval tab.");
 
-  // ---------- 9. Trust ----------
+
+  // ---------- Powered by CAIMEX ----------
+  s = pres.addSlide({ masterName: "Content", sectionTitle: "Proof" });
+  s.addText("Powered by CAIMEX, end to end", { placeholder: "title" });
+  [[I.cpu, "Chat + tool calls", "deepseek-v4-flash verifies claims and runs the agent. glm-5.3-flash is the fallback."],
+   [I.layers, "Embeddings", "bge-m3 (1024-d) turns all 194 clauses and every claim into vectors."],
+   [I.search, "Rerank", "bge-reranker-v2-m3 picks the best clauses from the hybrid search."],
+   [I.shield, "Platform features", "fallback_models for outages, real cost headers, and one key kept on the server."]]
+    .forEach(([img, h, b], i) => {
+      const x = 0.6 + (i % 2) * 2.95, y = 1.45 + Math.floor(i / 2) * 1.75;
+      card(s, x, y, 2.75, 1.6, "FFFFFF", "caimex card " + (i + 1));
+      badge(s, img, x + 0.22, y + 0.2, 0.48, HEX.clay, h + " icon");
+      T(s, h, { x: x + 0.82, y: y + 0.27, w: 1.85, h: 0.35, fontSize: 14, bold: true, fontFace: "Cambria" });
+      T(s, b, { x: x + 0.22, y: y + 0.78, w: 2.35, h: 0.75, fontSize: 11, color: HEX.slate, valign: "top" });
+    });
+  [["$0.0018", "to embed all 14 policies"], [N.fast_cost_20 || "$0.02", "to fast-check all 20 practice answers"], ["4", "CAIMEX model types in one app"]]
+    .forEach(([n, l], i) => {
+      const y = 1.45 + i * 1.17;
+      card(s, 6.6, y, 2.8, 1.03, i === 0 ? HEX.ink : "FFFFFF", "caimex stat " + (i + 1));
+      T(s, n, { x: 6.82, y: y + 0.1, w: 2.4, h: 0.5, fontSize: 26, bold: true, fontFace: "Cambria", color: i === 0 ? "FFFFFF" : HEX.clay });
+      T(s, l, { x: 6.82, y: y + 0.6, w: 2.4, h: 0.3, fontSize: 11, color: i === 0 ? HEX.stone : HEX.slate });
+    });
+  s.addNotes("Everything AI in this app runs on CAIMEX: chat with tool calling, embeddings and reranking, plus platform features like fallback models and real cost headers. Embedding every policy cost less than a fifth of a cent.");
+
+  // ---------- Trust ----------
   s = pres.addSlide({ masterName: "Content", sectionTitle: "Proof" });
   s.addText([{ text: "Nothing is hidden:", options: { breakLine: true } }, { text: "every verdict traces back to a clause" }], { placeholder: "title" });
   [[I.eye, "Live chain of thought", "Phase stepper, claim board and every tool call. Click any step for the exact prompt and raw JSON."],
@@ -250,14 +318,18 @@ async function icon(Comp, color, px = 256) {
 
   // ---------- 10. Close ----------
   pres.addSection({ title: "Close" });
-  s = pres.addSlide({ masterName: "Dark title", sectionTitle: "Close" });
-  s.addText("Check every claim against the rule that's actually in force", { placeholder: "title" });
-  s.addText("Try it: type any sentence and get a verdict and its clause in seconds", { placeholder: "body" });
+  s = pres.addSlide({ masterName: "Dark close", sectionTitle: "Close" });
+  s.addText([{ text: "Every claim, checked", options: { breakLine: true } }, { text: "against the rule in force" }], { placeholder: "title" });
+  s.addText("Scan and type any sentence: you get a verdict and its clause in seconds", { placeholder: "body" });
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 7.05, y: 0.75, w: 2.35, h: 2.75, rectRadius: 0.12, fill: { color: "FFFFFF" }, line: { color: "FFFFFF" }, objectName: "qr card" });
+  s.addImage({ data: qr, x: 7.2, y: 0.9, w: 2.05, h: 2.05, objectName: "QR code to live app", altText: "QR code linking to " + APP_URL });
+  T(s, "Try the live app", { x: 7.05, y: 3.05, w: 2.35, h: 0.3, fontSize: 13, bold: true, color: HEX.ink, align: "center" });
+  T(s, "Team Swimming Elephants  ·  Tinevimbo Musingadi, Student @ HIT", { x: 0.6, y: 3.85, w: 8.8, h: 0.3, fontSize: 13, bold: true, color: HEX.clay });
   s.addImage({ data: I.burst, x: 0.6, y: 0.65, w: 0.7, h: 0.7, objectName: "logo mark", altText: "logo mark" });
   T(s, [{ text: "Next  ", options: { bold: true, color: HEX.clay } }, { text: "upload any policy PDF  ·  guardrail for student chatbots  ·  alerts when an amendment lands" }],
-    { x: 0.6, y: 4.25, w: 8.8, h: 0.3, fontSize: 13, color: HEX.paper });
-  T(s, N.url || "", { x: 0.6, y: 4.7, w: 8.8, h: 0.3, fontSize: 12, color: HEX.stone, fontFace: "Courier New" });
-  s.addNotes("Close on the promise and hand over to the judges: type anything, it's checked live.");
+    { x: 0.6, y: 4.3, w: 8.8, h: 0.3, fontSize: 12, color: HEX.paper });
+  T(s, "hallucination-hunt-iyxk.onrender.com", { x: 0.6, y: 4.72, w: 8.8, h: 0.3, fontSize: 12, color: HEX.stone, fontFace: "Courier New" });
+  s.addNotes("Close on the promise, thank the judges on behalf of Swimming Elephants, leave the QR code up, and hand over to the judges: type anything, it's checked live.");
 
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);
