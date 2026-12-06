@@ -8,6 +8,7 @@ load_dotenv(ROOT / ".env")
 DATA_DIR = ROOT / "data"
 POLICY_DIR = DATA_DIR / "policies_text"
 DB_PATH = DATA_DIR / "store.db"
+UPLOAD_DIR = DATA_DIR / "uploads"  # documents added from the UI (git-ignored)
 STATIC_DIR = ROOT / "static"
 
 CAIMEX_API_KEY = os.getenv("CAIMEX_API_KEY", "")

@@ -1,6 +1,7 @@
 """Hybrid retrieval over policy clauses: bge-m3 dense vectors + BM25, fused with RRF, then reranked."""
 import math
 import re
+import threading
 import time
 from collections import Counter
 
@@ -54,37 +55,54 @@ class Index:
     def ready(self):
         return self.vecs is not None and len(self.clauses) > 0
 
-    def _finish(self):
-        self.by_id = {c["id"]: c for c in self.clauses}
-        self.bm25 = BM25([c["embed_text"] for c in self.clauses])
-        norms = np.linalg.norm(self.vecs, axis=1, keepdims=True)
-        self.vecs = self.vecs / np.clip(norms, 1e-9, None)
-        cp = corpus.load_corpus()
-        self.amendments, self.policies = cp["amendments"], [
-            {k: p[k] for k in ("num", "code", "title", "meta")} | {"n_clauses": len(p["clauses"])} for p in cp["policies"]]
+    def build(self, full=False):
+        """Parse → apply amendments → embed → persist to SQLite.
 
-    def build(self):
-        """Parse → apply amendments → embed → persist to SQLite."""
-        t0 = time.time()
-        cp = corpus.load_corpus()
-        clauses = cp["clauses"]
-        for c in clauses:
-            c["embed_text"] = corpus.embed_text(c)
-        vectors, info = llm.embed([c["embed_text"] for c in clauses])
-        meta = {"built_at": time.time(), "as_of": cp["as_of"], "embed_model": info["model"],
-                "dim": len(vectors[0]), "n_clauses": len(clauses), "n_amendments": len(cp["amendments"]),
-                "embed_ms": info["ms"], "embed_cost": info["cost"], "build_ms": int((time.time() - t0) * 1000)}
-        store.init()
-        store.save_index(clauses, vectors, meta)
-        self.load()
-        return meta
+        Quick (default): vectors already stored for the same text and embedding model are reused, so only new or
+        changed clauses are sent to the embeddings API. full=True re-embeds everything."""
+        with _build_lock:
+            t0 = time.time()
+            cp = corpus.load_corpus()
+            clauses = cp["clauses"]
+            for c in clauses:
+                c["embed_text"] = corpus.embed_text(c)
+            store.init()
+            cache = {} if full else store.embedding_cache()
+            todo = [c["embed_text"] for c in clauses if c["embed_text"] not in cache]
+            info = {"model": config.EMBED_MODEL, "ms": 0, "cost": 0.0}
+            if todo:
+                vecs, info = llm.embed(todo)
+                cache.update({t: np.asarray(v, dtype=np.float32) for t, v in zip(todo, vecs)})
+            vectors = [cache[c["embed_text"]] for c in clauses]
+            meta = {"built_at": time.time(), "as_of": cp["as_of"], "embed_model": info["model"],
+                    "dim": len(vectors[0]), "n_clauses": len(clauses), "n_amendments": len(cp["amendments"]),
+                    "n_policies": len(cp["policies"]),
+                    "n_uploaded_docs": sum(1 for p in cp["policies"] if p.get("uploaded")),
+                    "mode": "full" if full else "quick", "n_embedded": len(todo),
+                    "n_reused": len(clauses) - len(todo),
+                    "embed_ms": info["ms"], "embed_cost": info["cost"], "build_ms": int((time.time() - t0) * 1000)}
+            store.save_index(clauses, vectors, meta)
+            self.load()
+            return meta
 
     def load(self):
+        """Read the index from SQLite, then swap it in all at once so searches running meanwhile stay consistent."""
         store.init()
-        self.clauses, self.vecs, self.meta = store.load_index()
-        if self.ready:
-            self._finish()
-        return self.ready
+        clauses, vecs, meta = store.load_index()
+        if vecs is None or not clauses:
+            return False
+        vecs = vecs / np.clip(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-9, None)
+        cp = corpus.load_corpus()
+        policies = [
+            {k: p[k] for k in ("num", "code", "title", "meta")}
+            | {"n_clauses": len(p["clauses"]), "uploaded": bool(p.get("uploaded")), "file": p.get("file"),
+               "n_amendments": p.get("n_amendments", 0)}
+            for p in cp["policies"]]
+        state = {"clauses": clauses, "vecs": vecs, "meta": meta, "by_id": {c["id"]: c for c in clauses},
+                 "bm25": BM25([c["embed_text"] for c in clauses]), "amendments": cp["amendments"],
+                 "policies": policies}
+        self.__dict__.update(state)
+        return True
 
     # ---------- retrieval ----------
     def search_many(self, queries, k=6, rerank=True, pool=14, forced=None):
@@ -146,4 +164,5 @@ class Index:
         return final, {"embed": einfo, "rerank": rinfos}
 
 
+_build_lock = threading.Lock()
 INDEX = Index()

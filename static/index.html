@@ -80,11 +80,23 @@
         <div class="muted small">Each dot is one clause embedded with <span class="mono" id="emb-model"></span>, projected to 2-D with PCA. Ringed dots carry an amendment. Hover to inspect, click to open.</div>
       </div>
       <div class="card">
-        <div class="row between"><h3>Store</h3><button id="reindex" class="ghost">Rebuild index</button></div>
+        <div class="row between"><h3>Store</h3><span class="row gap"><button id="reindex" class="ghost" title="Embed only new or changed clauses; reuse stored vectors">Quick re-index</button><button id="reindex-full" class="ghost" title="Re-embed every clause">Full rebuild</button></span></div>
         <div id="index-meta" class="kv"></div>
         <h3>Amendments Register (applied)</h3>
         <div id="amendments"></div>
       </div>
+    </div>
+    <div class="card" id="docs-card">
+      <div class="row between"><h3>Documents</h3><span class="muted small" id="docs-meta"></span></div>
+      <label id="dropzone" class="dropzone">
+        <input type="file" id="upload" accept=".md,.txt,.markdown,.pdf" multiple hidden>
+        <b>Add documents</b> · drop .pdf, .md or .txt here, or click to choose
+        <div class="muted small">A new policy becomes number 15, 16, … and is split into clauses. Amendment lines
+        (“…clause 2.4. With effect from 1 March 2026, the words “50%” are replaced by “65%”.”) update existing clauses.
+        Only new or changed clauses are embedded, then Fast and Deep check both use them at once.</div>
+      </label>
+      <div id="upload-log"></div>
+      <div id="docs-list"></div>
     </div>
     <div class="card">
       <div class="row between"><h3>Clauses</h3><input id="clause-filter" placeholder="filter clauses… (e.g. 2.4, refund, Bursar)"></div>

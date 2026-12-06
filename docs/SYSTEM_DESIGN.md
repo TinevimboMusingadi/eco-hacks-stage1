@@ -183,7 +183,8 @@ own context between turns.
 ---
 
 ## 5. Turning the policies into an index
-`app/corpus.py` + `app/index.py`, run on first start or via **Rebuild index** (`POST /api/reindex`).
+`app/corpus.py` + `app/index.py`, run on first start, after an upload, or via **Quick re-index** / **Full rebuild**
+(`POST /api/reindex?full=false|true`).
 
 1. **Parse clauses** from each `NN_CODE_*.md`:
    * Headed sections `## 2.1 Purpose` + body, which covers Purpose, Scope, Definitions (with their bullets),
@@ -206,6 +207,35 @@ own context between turns.
 7. **BM25** is built in memory from the same embedding texts every time the index loads.
 
 ---
+
+### 5.1 Adding documents (upload)
+`POST /api/documents` (Index tab → **Documents**, drag and drop):
+1. **Extract text.** `.md`/`.txt` are decoded as they are. `.pdf` goes through `pypdf`; scanned PDFs with no text
+   layer are refused. The text is saved as `data/uploads/<num>_<CODE>_<slug>.md`, where `<num>` is the next free
+   policy number (15, 16, …; 99 is skipped) and `<CODE>` comes from the title (e.g. `CAM` for Campus Parking).
+2. **Split into clauses** (`corpus.parse_upload`). If the file has 3+ numbered statements (`**1.2** …`, `1.2 …`),
+   each becomes clause `<num>.<n>`, keeping its original number in the heading. Otherwise paragraphs under each
+   `#` heading are cut into passages of one or two sentences (about 170 characters), so a claim can point at a
+   precise clause.
+3. **Amendments.** Lines of the form `[A13 —] <policy>, clause 2.4. With effect from 1 June 2026, the words "60%"
+   are replaced by "65%".` are added to the register (renumbered if the id is taken). They are applied in date
+   order with the built-in ones, so a clause can be amended twice (2.4: 50% → 60% by A2 → 65% by A13). The regex
+   accepts straight or curly quotes and parses the official register exactly as before.
+4. **Quick re-index.** `Index.build()` looks up every clause's embedding text in the stored vectors
+   (`store.embedding_cache`, same embedding model only) and sends only the missing ones to `/embeddings`. Adding a
+   5-clause policy took 1.9 s and $0.00003; an amendment re-embeds just the changed clause and the new register
+   entry. `?full=true` ignores the cache.
+5. **Atomic swap.** `Index.load()` builds clauses, vectors, BM25 and lookup tables first, then swaps them in at once.
+   A lock stops two builds running together. Fast and Deep check see the new clauses from the next request; the
+   agent's `read_policy` accepts the new numbers and codes.
+
+`DELETE /api/documents/{num}` removes the file and re-indexes. Uploads live on local disk, so on Render's free plan
+they are lost when the service restarts.
+
+Tested: a parking policy (.md, 5 clauses), an amendment notice (.txt, A13 on clause 2.4) and a PDF (2 clauses).
+Fast check then marked "60% … registration" FALSE *superseded by A13*, the parking fee TRUE (15.2) and a wrong gym
+fee FALSE (17.1). Deep check found 17.2 and 15.4 through `search_policies`. With the uploads removed, the practice
+set still scores 100%.
 
 ## 6. Retrieval: hybrid search + rerank
 `Index.search_many(queries, k=6, rerank=True, pool=14, forced=...)`:
@@ -358,7 +388,10 @@ File: `data/store.db` (git-ignored, rebuilt if missing).
 | `POST /api/search` | `{query, k?=8, rerank?}` | hits with all scores |
 | `GET /api/clauses` | | clauses, amendments, policies, metadata |
 | `GET /api/projection` | | 2-D PCA of the embeddings (numpy SVD) for the map |
-| `POST /api/reindex` | | rebuilds the index and returns its metadata |
+| `POST /api/reindex` | `?full=false` | quick re-index (reuses stored vectors) or full rebuild; returns metadata incl. `n_embedded`, `n_reused` |
+| `GET /api/documents` | | documents (built in + uploaded) and amendments |
+| `POST /api/documents` | `{filename, content_b64}` | adds a .pdf/.md/.txt document (§5.1) |
+| `DELETE /api/documents/{num}` | | removes an uploaded document and re-indexes |
 | `POST /api/eval` | `?mode=ask\|agent&model=` | starts the evaluation in the background |
 | `GET /api/eval` | | `{running, result, error}` |
 | `GET /api/history`, `GET /api/history/{id}` | | stored runs |

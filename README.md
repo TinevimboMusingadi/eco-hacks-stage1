@@ -68,6 +68,17 @@ python3 -m app.evaluate deepseek-v4-flash agent
 
 ---
 
+## Adding documents
+Index tab → **Documents** → drop a `.pdf`, `.md` or `.txt`.
+* A new policy becomes number 15, 16, … Numbered statements (`**1.2** …`, `1.2 …`) become clauses `15.1, 15.2…`;
+  otherwise the text is split into passages of one or two sentences.
+* Amendment lines in the file (`A13 — Fees Policy, clause 2.4. With effect from 1 June 2026, the words "60%" are
+  replaced by "65%".`) are added to the register and applied to the existing clause, exactly like A1–A12.
+* Only new or changed clauses are embedded (stored vectors are reused), so an upload is indexed in about 1–2 s for a
+  fraction of a cent. Fast check and Deep check use the new clauses straight away.
+* Uploads are saved in `data/uploads/` (git-ignored). On Render the disk is ephemeral, so uploads disappear on
+  restart or redeploy.
+
 ## How it works
 
 ### 1. Index (`app/corpus.py`, `app/index.py`, `app/store.py`)
@@ -156,7 +167,10 @@ choice is remembered).
 | `POST /api/agent/{id}/answer` `{answer}` | Answer the agent's open question (empty = skip) |
 | `POST /api/search` `{query, k?, rerank?}` | Retriever only |
 | `GET /api/clauses`, `GET /api/projection` | Index contents, 2-D PCA map |
-| `POST /api/reindex` | Re-parse and re-embed |
+| `POST /api/reindex?full=` | Quick re-index (only new/changed clauses embedded) or full rebuild |
+| `GET /api/documents` | All documents (built in + uploaded) and amendments |
+| `POST /api/documents` | Upload `{filename, content_b64}` (.pdf/.md/.txt): new policy and/or amendments, quick re-index |
+| `DELETE /api/documents/{num}` | Remove an uploaded document and re-index |
 | `POST /api/eval?mode=ask\|agent&model=…`, `GET /api/eval` | Run / poll the practice evaluation |
 | `GET /api/history`, `GET /api/history/{id}` | Stored runs |
 | `GET /api/practice` | Practice answers (for the "Load a practice answer" menu) |
@@ -191,6 +205,6 @@ docs/DEMO.md     6-minute demo script
 | `CAIMEX_API_KEY` | (none) | required |
 | `CAIMEX_BASE_URL` | `https://api.caimex.ai/v1` | |
 | `CHAT_MODEL` | `deepseek-v4-flash` | verifier / agent model (also selectable in the UI) |
-| `EMBED_MODEL` | `bge-m3` | changing it needs **Rebuild index** |
+| `EMBED_MODEL` | `bge-m3` | changing it needs **Full rebuild** |
 | `RERANK_MODEL` | `bge-reranker-v2-m3` | |
 | `AS_OF_DATE` | today | `YYYY-MM-DD`; decides which amendments are in force |

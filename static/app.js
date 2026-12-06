@@ -174,7 +174,7 @@ function renderIndex() {
     ["built", m.built_at ? new Date(m.built_at * 1000).toLocaleString() : "–"], ["retrieval", "dense + BM25 → RRF → rerank"],
   ].map(([k, v]) => `<div>${k}</div><div>${esc(v)}</div>`).join("");
   $("#amendments").innerHTML = STATE.amendments.map((a) => `<div class="amd"><b>${a.id}</b><span class="mono">${a.clause}</span><span><del class="muted">${esc(a.old)}</del> → <b>${esc(a.new)}</b> <span class="muted">· ${esc(a.effective_text)}${a.in_force ? "" : " (pending)"}</span></span></div>`).join("");
-  $("#policy-pills").innerHTML = `<button class="pill on" data-p="">All</button>` + STATE.policies.map((p) => `<button class="pill" data-p="${p.num}">${p.num} · ${esc(p.code)}</button>`).join("") + `<button class="pill" data-p="99">AMD</button>`;
+  $("#policy-pills").innerHTML = `<button class="pill on" data-p="">All</button>` + STATE.policies.filter((p) => p.n_clauses).map((p) => `<button class="pill" data-p="${p.num}">${p.num} · ${esc(p.code)}</button>`).join("") + `<button class="pill" data-p="99">AMD</button>`;
   $("#policy-pills").onclick = (e) => {
     const b = e.target.closest(".pill"); if (!b) return;
     policyFilter = b.dataset.p ? +b.dataset.p : null;
@@ -182,6 +182,7 @@ function renderIndex() {
     renderClauses();
   };
   renderClauses();
+  renderDocs();
 }
 $("#clause-filter").addEventListener("input", renderClauses);
 function renderClauses() {
@@ -189,11 +190,70 @@ function renderClauses() {
   const list = STATE.clauses.filter((c) => (policyFilter == null || c.policy_num === policyFilter) && (!f || (c.id + " " + c.text + " " + c.policy).toLowerCase().includes(f)));
   $("#clause-list").innerHTML = list.map((c) => `<div class="clause-row"><div class="id"><a href="#" data-clause="${c.id}">${c.id}</a></div><div><div class="pol">${esc(c.policy)} · ${esc(c.heading)}${c.amendment ? `<span class="badge-amd">${c.amendment.id}</span>` : ""}</div>${esc(c.text)}${c.amendment ? `<div class="diff">was: ${esc(c.original)}</div>` : ""}</div></div>`).join("") || `<div class="muted">No clauses match.</div>`;
 }
-$("#reindex").addEventListener("click", async (e) => {
-  e.target.disabled = true; e.target.textContent = "Rebuilding…";
-  try { await api("/api/reindex", { method: "POST" }); const c = await api("/api/clauses"); STATE = { ...c, byId: Object.fromEntries(c.clauses.map((x) => [x.id, x])) }; MAP = null; renderIndex(); drawMap(); }
-  finally { e.target.disabled = false; e.target.textContent = "Rebuild index"; }
+async function refreshIndex() {
+  const c = await api("/api/clauses");
+  STATE = { ...c, byId: Object.fromEntries(c.clauses.map((x) => [x.id, x])) };
+  MAP = null; renderIndex(); drawMap(); refreshStatus();
+}
+async function refreshStatus() {
+  try {
+    const s = await api("/api/status");
+    $("#status").innerHTML = `<span class="dot"></span><b>${s.n_clauses}</b> clauses · <b>${s.policies.length}</b> policies · ${s.meta.n_amendments} amendments<br>${s.embed_model} · ${s.rerank_model} · as of ${s.meta.as_of}`;
+  } catch (e) { /* keep old status */ }
+}
+const buildNote = (m) => `${m.mode === "full" ? "full rebuild" : "quick index"}: ${m.n_embedded} embedded, ${m.n_reused} reused · ${ms(m.build_ms || 0)} · ${money(m.embed_cost)}`;
+for (const [id, full, label] of [["#reindex", false, "Quick re-index"], ["#reindex-full", true, "Full rebuild"]]) {
+  $(id).addEventListener("click", async (e) => {
+    e.target.disabled = true; e.target.textContent = full ? "Rebuilding…" : "Indexing…";
+    try { const m = await api("/api/reindex?full=" + full, { method: "POST" }); await refreshIndex(); $("#upload-log").innerHTML = `<div class="up-msg">${esc(buildNote(m))}</div>`; }
+    catch (err) { $("#upload-log").innerHTML = `<div class="up-msg err">${esc(err.message)}</div>`; }
+    finally { e.target.disabled = false; e.target.textContent = label; }
+  });
+}
+
+// ---------- documents (upload) ----------
+function renderDocs() {
+  const docs = STATE.policies || [];
+  const up = docs.filter((p) => p.uploaded);
+  $("#docs-meta").textContent = `${docs.length} documents · ${up.length} uploaded · ${STATE.amendments.length} amendments`;
+  $("#docs-list").innerHTML = docs.map((p) => `<div class="doc-row">
+      <span class="mono">${p.num}</span><span class="mono">${esc(p.code)}</span>
+      <span>${p.n_clauses ? `<a href="#" data-clause="${p.num}.1">${esc(p.title)}</a>` : esc(p.title)}</span>
+      <span class="tag ${p.uploaded ? "new" : ""}">${p.uploaded ? "uploaded" : "built in"} · ${p.n_clauses} clauses${p.n_amendments ? ` · ${p.n_amendments} amend.` : ""}</span>
+      <span>${p.uploaded ? `<button class="ghost small-btn" data-del="${p.num}" title="Remove this document and re-index">Remove</button>` : ""}</span>
+    </div>`).join("") + `<div class="doc-row"><span class="mono">99</span><span class="mono">AMD</span><span><a href="#" data-clause="A1">Amendments Register 2026</a></span><span class="tag">register · ${STATE.amendments.length} entries</span><span></span></div>`;
+}
+$("#docs-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  if (!confirm("Remove this uploaded document from the index?")) return;
+  b.disabled = true; b.textContent = "Removing…";
+  try { const r = await api("/api/documents/" + b.dataset.del, { method: "DELETE" }); await refreshIndex(); $("#upload-log").innerHTML = `<div class="up-msg">Removed document ${r.removed} · ${esc(buildNote(r.meta))}</div>`; }
+  catch (err) { $("#upload-log").innerHTML = `<div class="up-msg err">${esc(err.message)}</div>`; b.disabled = false; b.textContent = "Remove"; }
 });
+const toB64 = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = bad; r.readAsDataURL(file); });
+async function uploadFiles(files) {
+  for (const f of files) {
+    const id = "up" + Math.random().toString(36).slice(2);
+    $("#upload-log").insertAdjacentHTML("afterbegin", `<div class="up-msg" id="${id}">Uploading <b>${esc(f.name)}</b> · extracting text, splitting clauses, embedding…</div>`);
+    try {
+      const r = await api("/api/documents", { method: "POST", body: JSON.stringify({ filename: f.name, content_b64: await toB64(f) }) });
+      const d = r.document, am = r.amendments || [];
+      $("#" + id).innerHTML = `<b>${esc(f.name)}</b> → policy <b>${d.num} · ${esc(d.code)}</b> “${esc(d.title)}”: ${d.n_clauses} clauses` +
+        (am.length ? `, ${am.length} amendment(s)` : "") + ` · ${esc(buildNote(r.meta))}` +
+        (am.length ? `<ul>${am.map((a) => `<li><b>${a.id}</b> clause <a href="#" data-clause="${a.clause}">${a.clause}</a>: “${esc(a.old)}” → “${esc(a.new)}” from ${esc(a.effective_text)}${a.in_force ? "" : " (pending)"}${(r.unmatched || []).includes(a.id) ? " · <i>no such clause</i>" : ""}</li>`).join("")}</ul>` : "") +
+        (r.clauses && r.clauses.length ? `<div class="muted small">First clauses: ${r.clauses.slice(0, 3).map((c) => `<a href="#" data-clause="${c.id}">${c.id}</a>`).join(", ")}${r.clauses.length > 3 ? "…" : ""}</div>` : "");
+      await refreshIndex();
+    } catch (err) {
+      $("#" + id).classList.add("err");
+      $("#" + id).innerHTML = `<b>${esc(f.name)}</b>: ${esc(err.message)}`;
+    }
+  }
+}
+$("#upload").addEventListener("change", (e) => { uploadFiles([...e.target.files]); e.target.value = ""; });
+const dz = $("#dropzone");
+["dragenter", "dragover"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
+dz.addEventListener("drop", (e) => uploadFiles([...e.dataTransfer.files]));
 
 let MAP = null;
 async function drawMap() {
@@ -326,7 +386,7 @@ function openDoc(id) {
   if (!c) return;
   const pol = STATE.policies.find((p) => p.num === c.policy_num);
   const clauses = STATE.clauses.filter((x) => x.policy_num === c.policy_num);
-  const nav = STATE.policies.map((p) => `<button class="pill ${p.num === c.policy_num ? "on" : ""}" data-clause="${p.num}.1">${p.num} · ${esc(p.code)}</button>`).join("") + `<button class="pill ${c.policy_num === 99 ? "on" : ""}" data-clause="A1">AMD</button>`;
+  const nav = STATE.policies.filter((p) => p.n_clauses).map((p) => `<button class="pill ${p.num === c.policy_num ? "on" : ""}" data-clause="${p.num}.1">${p.num} · ${esc(p.code)}</button>`).join("") + `<button class="pill ${c.policy_num === 99 ? "on" : ""}" data-clause="A1">AMD</button>`;
   const body = clauses.map((x) => {
     const a = x.amendment;
     const am = a && a.in_force ? `<div class="diff">${a.id} · from ${esc(a.effective_text)}: <del>${esc(a.old)}</del> → <ins>${esc(a.new)}</ins> · <a href="#" data-clause="${a.id}">register entry</a></div>` : "";

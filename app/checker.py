@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import config, corpus, llm
 from .index import INDEX
 
-REF_RE = re.compile(r"(?:sections?|clauses?|§|para(?:graph)?)\s*(\d{1,2}\.\d{1,2})|\b(A\d{1,2})\b|\((\d{1,2}\.\d{1,2})\)", re.I)
+REF_RE = re.compile(r"(?:sections?|clauses?|§|para(?:graph)?)\s*(\d{1,3}\.\d{1,3})|\b(A\d{1,3})\b|\((\d{1,3}\.\d{1,3})\)", re.I)
 
 SYSTEM = """You are a strict fact-checker for Mopane University policies (2026).
 You receive numbered sentences taken from an AI-written answer, and for each one a set of candidate policy clauses

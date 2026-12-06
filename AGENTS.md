@@ -29,8 +29,8 @@ starts the server and opens http://localhost:8000.
 
 ### Checks after starting
 * `GET http://localhost:8000/api/status` should show `"ready": true` and `n_clauses: 194`.
-* The first start builds the index (`data/store.db`, about 6 s). Delete that file or click **Rebuild index** to
-  rebuild it.
+* The first start builds the index (`data/store.db`, about 6 s). Delete that file or click **Full rebuild** to
+  rebuild it. **Quick re-index** only embeds new or changed clauses.
 * `python -m app.evaluate deepseek-v4-flash ask` should print accuracy 1.0. Replace `ask` with `agent` for Agent mode.
 
 ## Architecture in one screen
@@ -40,7 +40,8 @@ static/app.js ──HTTP──► app/server.py (FastAPI)
                          ├─ POST /api/agent/start ───► agent.AgentRun.run()   Agent (deep check), in a thread
                          │   GET  /api/agent/{id}/events  ◄── SSE stream of AgentRun.events
                          │   POST /api/agent/{id}/answer  ──► AgentRun.answer() unblocks ask_user
-                         ├─ /api/search, /api/clauses, /api/projection, /api/reindex
+                         ├─ /api/search, /api/clauses, /api/projection, /api/reindex[?full=true]
+                         ├─ /api/documents (GET list · POST upload · DELETE /{num}) → data/uploads/ → quick re-index
                          ├─ /api/eval (ask|agent), /api/history
                          └─ index.INDEX (bge-m3 vectors + BM25, from store.db) ─► llm.py ─► api.caimex.ai/v1
 ```
@@ -70,6 +71,13 @@ on every push to `claude/vibrant-thompson-99rg0n`. Build: `pip install -r requir
 `uvicorn app.server:app --host 0.0.0.0 --port $PORT`. Environment variables: `CAIMEX_API_KEY` (secret),
 `PYTHON_VERSION=3.12.7`, `CHAT_MODEL`. The disk is ephemeral, so the index is rebuilt on each start and history
 resets.
+
+## Uploaded documents
+* `POST /api/documents {filename, content_b64}` extracts text (`corpus.extract_text`, pypdf for PDFs) and saves it
+  as `data/uploads/<num>_<CODE>_<slug>.md`. `corpus.load_corpus()` parses every upload (`parse_upload`) as policy
+  `<num>` and merges any amendment lines it contains into the register before amendments are applied.
+* `Index.build()` reuses stored vectors whose `embed_text` is unchanged (`store.embedding_cache`), so only new or
+  changed clauses are embedded. `Index.load()` swaps the whole index in at once, so running checks are safe.
 
 ## Rules when editing
 * Keep the verdict logic in `checker.finalize()` (shared guards). Both modes must use it.

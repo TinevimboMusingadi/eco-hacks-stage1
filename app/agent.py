@@ -69,8 +69,9 @@ def _tools(allow_questions):
          "description": "Get one clause by number (e.g. '2.4') or amendment id (e.g. 'A2'), with its amendment history.",
          "parameters": {"type": "object", "properties": {"clause_id": {"type": "string"}}, "required": ["clause_id"]}},
         {"name": "read_policy",
-         "description": "Read every clause of one policy document. Use the policy number (1-14), code "
-                        "(ADM, FEE, ASM, APL, INT, DEF, ACC, LIB, ICT, DPP, DIS, BUR, HSW, ETH) or 'AMD' for the register.",
+         "description": "Read every clause of one policy document. Use the policy number (1-14 built in, 15+ for "
+                        "uploaded documents), its code (ADM, FEE, ASM, APL, INT, DEF, ACC, LIB, ICT, DPP, DIS, BUR, "
+                        "HSW, ETH, or an uploaded document's code) or 'AMD' for the Amendments Register.",
          "parameters": {"type": "object", "properties": {"policy": {"type": "string"}}, "required": ["policy"]}},
         {"name": "check_claim_rules",
          "description": "Deterministic code checks of a claim against the clause you plan to use: citation match, "
@@ -171,7 +172,8 @@ class AgentRun:
         if name == "read_policy":
             num = _find_policy(args["policy"])
             if num is None:
-                return {"error": "Unknown policy. Use 1-14, a code like FEE, or AMD."}
+                return {"error": "Unknown policy. Use its number, a code like FEE, or AMD.",
+                        "policies": [f"{p['num']} {p['code']} {p['title']}" for p in INDEX.policies]}
             return {"policy": num, "clauses": [_clause_view(c) for c in INDEX.clauses if c["policy_num"] == num]}
         if name == "check_claim_rules":
             i = int(args["sentence"])
