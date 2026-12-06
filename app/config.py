@@ -40,3 +40,10 @@ PRICING = {
 
 # "Today" for deciding which amendments are in force
 AS_OF = os.getenv("AS_OF_DATE", "")
+
+# Optional last-resort chat fallback to Google Gemini (OpenAI-compatible endpoint) when CAIMEX chat fails.
+# OFF by default: the challenge rules say all AI must go through CAIMEX. Set GEMINI_FALLBACK=1 to enable.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_BASE_URL = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
+GEMINI_FALLBACK = os.getenv("GEMINI_FALLBACK", "0").lower() in ("1", "true", "yes")

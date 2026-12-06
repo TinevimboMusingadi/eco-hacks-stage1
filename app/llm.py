@@ -82,8 +82,7 @@ def rerank(query, documents, model=None):
 def chat(messages, model=None, temperature=0.0, max_tokens=4000):
     model = model or config.CHAT_MODEL
     t0 = time.time()
-    d = _post(
-        "/chat/completions",
+    d = _chat_post(
         {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens,
          "fallback_models": _fallbacks(model)},
     )
@@ -102,9 +101,9 @@ def chat_tools(messages, tools, model=None, temperature=0.0, max_tokens=6000):
     """One tool-calling turn. Returns (content, info) where info['message'] is the raw assistant message."""
     model = model or config.CHAT_MODEL
     t0 = time.time()
-    d = _post("/chat/completions", {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
-                                    "temperature": temperature, "max_tokens": max_tokens,
-                                    "fallback_models": _fallbacks(model)})
+    d = _chat_post({"model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+                    "temperature": temperature, "max_tokens": max_tokens,
+                    "fallback_models": _fallbacks(model)})
     msg = d["choices"][0]["message"]
     usage = d.get("usage") or {}
     return msg.get("content") or "", {
@@ -113,6 +112,32 @@ def chat_tools(messages, tools, model=None, temperature=0.0, max_tokens=6000):
         "cost": real_cost(d, model, usage), "route": (d.get("_caimex") or {}).get("x-caimex-route"),
         "reasoning": (msg.get("reasoning_content") or msg.get("reasoning") or ""),
     }
+
+
+def _gemini(payload):
+    """Last-resort chat call to Gemini's OpenAI-compatible endpoint (only when GEMINI_FALLBACK is on)."""
+    body = {k: v for k, v in payload.items() if k != "fallback_models"}
+    body["model"] = config.GEMINI_MODEL
+    r = _client.post(f"{config.GEMINI_BASE_URL}/chat/completions",
+                     headers={"Authorization": f"Bearer {config.GEMINI_API_KEY}", "Content-Type": "application/json"},
+                     json=body)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Gemini fallback {r.status_code}: {r.text[:300]}")
+    d = r.json()
+    d["_caimex"] = {"x-caimex-route": "gemini-fallback"}
+    d["model"] = f"gemini:{config.GEMINI_MODEL}"
+    return d
+
+
+def _chat_post(payload):
+    """CAIMEX chat completion; if it fails and the Gemini fallback is enabled, route the call to Gemini."""
+    try:
+        return _post("/chat/completions", payload)
+    except RuntimeError as e:
+        if not (config.GEMINI_FALLBACK and config.GEMINI_API_KEY):
+            raise
+        print(f"[llm] CAIMEX chat failed ({str(e)[:120]}); falling back to Gemini", flush=True)
+        return _gemini(payload)
 
 
 def parse_json(text):
