@@ -139,7 +139,7 @@ function openTrace(t) {
   let body = `<h3>${esc(t.label)} · ${ms(t.ms)}</h3>`;
   if (t.step === "verify") {
     body += t.detail.calls.map((c, i) => `
-      <div class="kv"><div>model</div><div>${esc(c.model)}</div><div>latency</div><div>${ms(c.ms)}</div><div>tokens</div><div>${c.usage.prompt_tokens} in / ${c.usage.completion_tokens} out</div><div>cost</div><div>${money(c.cost)}</div></div>
+      <div class="kv"><div>model</div><div>${esc(c.model)}</div><div>latency</div><div>${ms(c.ms)}</div><div>tokens</div><div>${c.usage.prompt_tokens} in / ${c.usage.completion_tokens} out</div><div>cost</div><div>${money(c.cost)}</div>${c.fallback_from ? `<div>fallback</div><div>${esc(c.fallback_from.join(" | "))}</div>` : ""}</div>
       <h3>Prompt sent (call ${i + 1})</h3><pre>${esc(c.prompt)}</pre>
       ${c.reasoning ? `<h3>Model reasoning</h3><pre>${esc(c.reasoning)}</pre>` : ""}
       <h3>Raw response</h3><pre>${esc(c.raw)}</pre>`).join("");

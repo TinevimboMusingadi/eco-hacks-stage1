@@ -100,8 +100,19 @@ def _verify_batch(batch, model):
             lines.append("- " + corpus.clause_display(INDEX.by_id[h["id"]]))
         lines.append("")
     user = "\n".join(lines)
-    content, info = llm.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], model=model)
-    data = llm.parse_json(content)
+    msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+    errors = []
+    for m in dict.fromkeys([model, "deepseek-v4-flash", "glm-5.3-flash"]):
+        try:
+            content, info = llm.chat(msgs, model=m)
+            data = llm.parse_json(content)
+            break
+        except Exception as e:  # provider down or bad JSON → fall back to the next model
+            errors.append(f"{m}: {str(e)[:160]}")
+    else:
+        raise RuntimeError("All verifier models failed: " + " | ".join(errors))
+    if errors:
+        info["fallback_from"] = errors
     res = data.get("results", data) if isinstance(data, dict) else data
     return {r.get("i"): r for r in res if isinstance(r, dict)}, info, user, content
 
